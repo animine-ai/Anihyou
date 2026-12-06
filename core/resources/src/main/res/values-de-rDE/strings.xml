@@ -824,6 +824,11 @@
     <string name="postponements_since">Gelistet seit %1$s</string>
     <string name="postponements_gone_since">Von der Quelle entfernt am %1$s</string>
     <string name="postponements_new">Neu</string>
+    <string name="postponements_change_description">Verlegt von %1$s auf %2$s</string>
+    <plurals name="postponements_shift_days">
+        <item quantity="one">%1$s Tag</item>
+        <item quantity="other">%1$s Tage</item>
+    </plurals>
     <string name="navigation_unknown_progress">Dein Fortschritt ist unbekannt. Ergänze oder aktualisiere deinen Listeneintrag.</string>
     <string name="calendar_style_list">Liste</string>
     <string name="calendar_style_tabs">Wochentag-Tabs</string>

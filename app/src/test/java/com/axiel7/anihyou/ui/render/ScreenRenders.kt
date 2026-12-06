@@ -94,13 +94,18 @@ class ScreenRenders {
 
     private val postponements = PostponementsUiState(
         notices = listOf(
-            notice("Kaiju No. 8", 7, ObservationScheduleMarker.POSTPONED, 1, "Verschoben auf den 13.12.", seen = Duration.ofHours(5)),
-            notice("Frieren", 12, ObservationScheduleMarker.RESCHEDULED, 2, "Neuer Termin: Freitag 18:00 Uhr"),
+            notice("Kaiju No. 8", 7, ObservationScheduleMarker.POSTPONED, 1, "S01 E07 📅 23.11.2026 ▼ 07.12.2026 (sub)",
+                seen = Duration.ofHours(5)),
+            notice("Kaiju No. 8", 7, ObservationScheduleMarker.POSTPONED, 1, "S01 E07 📅14.12.2026 ▼ 28.12.2026 (dub)",
+                track = ObservationTrack.DE_DUB),
+            notice("Frieren", 12, ObservationScheduleMarker.RESCHEDULED, 2, "S01 E12 📅 19.12.2026 ▲ 12.12.2026 (sub)"),
             notice("Dandadan", 3, ObservationScheduleMarker.CANCELLED, 3, "Fällt diese Woche aus", track = ObservationTrack.DE_DUB),
-            notice("Ein Titel ohne Zuordnung", 5, ObservationScheduleMarker.POSTPONED, null, "Pausiert bis Januar"),
+            notice("The Seven Knights", 11, ObservationScheduleMarker.POSTPONED, null, "S01 E11 (sub+dub) 📅12.12.2026 ▼ 19.12.2026"),
+            notice("The Seven Knights", 11, ObservationScheduleMarker.POSTPONED, null, "S01 E11 (sub+dub) 📅12.12.2026 ▼ 19.12.2026",
+                track = ObservationTrack.DE_DUB),
         ),
         history = listOf(
-            notice("Solo Leveling", 9, ObservationScheduleMarker.POSTPONED, 4, "Verschoben um eine Woche",
+            notice("Solo Leveling", 9, ObservationScheduleMarker.POSTPONED, 4, "S01 E09 📅 22.11.2026 ▼ 29.11.2026 (sub)",
                 seen = Duration.ofDays(12), gone = Duration.ofDays(2)),
         ),
         observedAt = now.minusSeconds(7 * 60),
@@ -110,15 +115,18 @@ class ScreenRenders {
             3 to PostponementMediaMetadata("Dandadan", null, false),
             4 to PostponementMediaMetadata("Solo Leveling Season 2", null, false),
         ),
-        totalNotices = 4,
+        totalNotices = 6,
         markerCounts = mapOf(
-            ObservationScheduleMarker.POSTPONED to 2,
+            ObservationScheduleMarker.POSTPONED to 4,
             ObservationScheduleMarker.RESCHEDULED to 1,
             ObservationScheduleMarker.CANCELLED to 1,
         ),
     )
 
     @Test fun postponementsLight() = render("postponements-light") { PostponementsViewContent(postponements) }
+
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    @Test fun postponementsEnglish() = render("postponements-en") { PostponementsViewContent(postponements) }
 
     @Test fun postponementsDark() = render("postponements-dark", dark = true) { PostponementsViewContent(postponements) }
 
@@ -168,6 +176,11 @@ class ScreenRenders {
 
     @Composable private fun Scrolling(content: @Composable () -> Unit) =
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() }
+
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    @Test fun manageExtensionsEnglish() = render("extensions-manage-en") {
+        Scrolling { ExtensionSourcesSettingsSection(extensions, noEvents) }
+    }
 
     @Test fun manageExtensionsLight() = render("extensions-manage-light") {
         Scrolling { ExtensionSourcesSettingsSection(extensions, noEvents) }
@@ -226,6 +239,9 @@ class ScreenRenders {
         override fun dismissConfigurationReset() = Unit
         override fun resetConfiguration() = Unit
     }
+
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    @Test fun matchingHubEnglish() = render("matching-hub-en") { MatchingManagementScreen(matching, noMatchingEvents) }
 
     @Test fun matchingHub() = render("matching-hub") { MatchingManagementScreen(matching, noMatchingEvents) }
 

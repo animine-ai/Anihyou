@@ -824,7 +824,7 @@
     <string name="allow_start_notification">Allow start notification</string>
     <string name="allow_airing_notification">Allow airing notification</string>
     <string name="allow_end_notification">Allow finished notification</string>
-    <string name="postponements_search">Search postponements</string>
+    <string name="postponements_search">Search schedule changes</string>
     <string name="postponements_no_results">No results for “%1$s”</string>
     <string name="postponements_updated_just_now">Updated just now</string>
     <string name="postponements_refreshing">Checking the source…</string>
@@ -840,6 +840,11 @@
     <string name="postponements_since">Listed since %1$s</string>
     <string name="postponements_gone_since">Removed by the source on %1$s</string>
     <string name="postponements_new">New</string>
+    <string name="postponements_change_description">Moved from %1$s to %2$s</string>
+    <plurals name="postponements_shift_days">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
     <string name="navigation_unknown_progress">Watched progress is unknown. Add or update your list entry.</string>
     <string name="calendar_style_list">List</string>
     <string name="calendar_style_tabs">Weekday tabs</string>

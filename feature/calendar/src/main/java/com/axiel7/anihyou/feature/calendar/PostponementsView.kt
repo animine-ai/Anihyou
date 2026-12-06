@@ -2,11 +2,6 @@ package com.axiel7.anihyou.feature.calendar
 
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,24 +30,22 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.axiel7.anihyou.core.resources.R
@@ -99,16 +91,9 @@ fun PostponementsViewContent(
     onFilter: (ObservationScheduleMarker?) -> Unit = {},
 ) {
     val nav = LocalNavActionManager.current
-    // A search that is running (its text is kept over a rotation) stays open; otherwise only the symbol shows.
-    var searchOpen by rememberSaveable { mutableStateOf(state.query.isNotBlank()) }
-    val searchFocus = remember { FocusRequester() }
     val pullState = rememberPullToRefreshState()
-    LaunchedEffect(searchOpen) { if (searchOpen && state.query.isBlank()) runCatching { searchFocus.requestFocus() } }
-    val closeSearch = {
-        onSearch("")
-        searchOpen = false
-    }
-    BackHandler(enabled = searchOpen, onBack = closeSearch)
+    // Back first clears a running search, as in the other lists of the app.
+    BackHandler(enabled = state.query.isNotBlank()) { onSearch("") }
 
     // The relative times ("5 minutes ago") follow the clock while the screen is open.
     val now by produceState(Instant.now()) {
@@ -129,23 +114,15 @@ fun PostponementsViewContent(
         val seen = notice.firstSeenAt
         seen != null && baseline != null && seen.isAfter(baseline) && Duration.between(seen, now) < NEW_FOR
     }
-    val (assigned, unassigned) = remember(state.notices) { state.notices.partition { it.mediaId != null } }
+    // SUB and DUB of the same change are one row; the parsed date change replaces the raw source line.
+    val (assigned, unassigned) = remember(state.notices) {
+        state.notices.groupedChanges().partition { it.notice.mediaId != null }
+    }
+    val history = remember(state.history) { state.history.groupedChanges() }
 
     DefaultScaffoldWithSmallTopAppBar(
         title = stringResource(R.string.postponements),
         navigationIcon = { BackIconButton(nav::goBack) },
-        // The only action is the search: a symbol that opens the field, and closes and clears it again.
-        actions = {
-            IconButton(
-                onClick = { if (searchOpen) closeSearch() else searchOpen = true },
-                modifier = Modifier.testTag("postponements-search-toggle"),
-            ) {
-                Icon(
-                    painter = painterResource(if (searchOpen) R.drawable.close_24 else R.drawable.search_24),
-                    contentDescription = stringResource(R.string.postponements_search),
-                )
-            }
-        },
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(),
         modifier = modifier,
     ) { padding ->
@@ -167,40 +144,34 @@ fun PostponementsViewContent(
                 .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
-            Column(Modifier.fillMaxSize()) {
-                // The search sits above the list, not in it: it slides in under the bar and the list moves with it.
-                AnimatedVisibility(
-                    visible = searchOpen,
-                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                            .testTag("postponements-search-container"),
-                    ) {
-                        SearchPillField(
-                            value = state.query,
-                            onValueChange = onSearch,
-                            placeholder = stringResource(R.string.postponements_search),
-                            modifier = Modifier.focusRequester(searchFocus).testTag("postponements-search"),
-                        )
-                    }
-                }
                 LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("postponements-list"),
+                    modifier = Modifier.fillMaxSize().testTag("postponements-list"),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                 ) {
-                    item(key = "postponements-status") { StatusLine(state, now) }
+                    // A plain search field at the head of the list, the same as on the other pages: no toggle, no
+                    // second close symbol, and it scrolls away with the list. The field's own clear symbol empties it.
+                    if (state.totalNotices > 0 || state.query.isNotBlank()) item(key = "postponements-search") {
+                        // The pill sizes itself to the full width it is given, so the margin belongs to a box around it.
+                        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+                            SearchPillField(
+                                value = state.query,
+                                onValueChange = onSearch,
+                                placeholder = stringResource(R.string.postponements_search),
+                                modifier = Modifier.testTag("postponements-search"),
+                            )
+                        }
+                    }
                     if (state.markerCounts.size > 1) item(key = "postponements-filters") {
                         MarkerFilters(state, onFilter)
                     }
+                    item(key = "postponements-status") { StatusLine(state, now, showCount = state.markerCounts.size <= 1) }
 
                     if (state.notices.isEmpty()) {
                         item(key = "postponements-empty") {
                             val searching = state.query.isNotBlank() && state.totalNotices > 0
                             Box(
                                 Modifier.fillParentMaxWidth()
-                                    .then(if (state.history.isEmpty()) Modifier.fillParentMaxHeight(0.7f) else Modifier.padding(vertical = 32.dp)),
+                                    .then(if (history.isEmpty()) Modifier.fillParentMaxHeight(0.7f) else Modifier.padding(vertical = 32.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CenteredMessage(
@@ -215,32 +186,31 @@ fun PostponementsViewContent(
 
                     // Every notice of the source is listed; the ones with an AniList binding show its cover and open its
                     // details, the others show the source title only and come last, under their own heading.
-                    val sections = listOf(assigned, unassigned, state.history).count { it.isNotEmpty() }
+                    val sections = listOf(assigned, unassigned, history).count { it.isNotEmpty() }
                     if (assigned.isNotEmpty() && sections > 1) sectionHeader(
                         "postponements-section-current", R.string.postponements_section_current, count = assigned.size,
                     )
-                    notices(assigned, state, dayFormat, isNew, past = false) { notice -> notice.mediaId?.let(nav::toMediaDetails) }
+                    notices(assigned, state, dayFormat, now, isNew, past = false) { notice -> notice.mediaId?.let(nav::toMediaDetails) }
                     if (unassigned.isNotEmpty()) {
                         if (sections > 1) sectionHeader(
                             "postponements-section-unassigned", R.string.postponements_unassigned,
                             count = unassigned.size, hint = R.string.postponements_unassigned_hint,
                         )
-                        notices(unassigned, state, dayFormat, isNew, past = false) { }
+                        notices(unassigned, state, dayFormat, now, isNew, past = false) { }
                     }
-                    if (state.history.isNotEmpty()) {
-                        sectionHeader("postponements-section-past", R.string.postponements_section_past, count = state.history.size)
-                        notices(state.history, state, dayFormat, { false }, past = true) { notice ->
+                    if (history.isNotEmpty()) {
+                        sectionHeader("postponements-section-past", R.string.postponements_section_past, count = history.size)
+                        notices(history, state, dayFormat, now, { false }, past = true) { notice ->
                             notice.mediaId?.let(nav::toMediaDetails)
                         }
                     }
                 }
-            }
         }
     }
 }
 
 @Composable
-private fun StatusLine(state: PostponementsUiState, now: Instant) {
+private fun StatusLine(state: PostponementsUiState, now: Instant, showCount: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -268,7 +238,7 @@ private fun StatusLine(state: PostponementsUiState, now: Instant) {
         } else {
             Spacer(Modifier.weight(1f))
         }
-        if (state.totalNotices > 0) {
+        if (showCount && state.totalNotices > 0) {
             Text(
                 text = pluralStringResource(R.plurals.postponements_count, state.totalNotices, state.totalNotices),
                 style = MaterialTheme.typography.labelMedium,
@@ -328,20 +298,22 @@ private fun LazyListScope.sectionHeader(key: String, title: Int, count: Int, hin
 }
 
 private fun LazyListScope.notices(
-    notices: List<ExtensionPostponementNotice>,
+    rows: List<NoticeRow>,
     state: PostponementsUiState,
     dayFormat: DateTimeFormatter,
+    now: Instant,
     isNew: (ExtensionPostponementNotice) -> Boolean,
     past: Boolean,
     onOpen: (ExtensionPostponementNotice) -> Unit,
 ) {
     items(
-        items = notices,
+        items = rows,
         // A change that went and came back is the same row; the history gets its own keys so both can never clash.
-        key = { (if (past) "past:" else "now:") + it.presentationKey },
-    ) { notice ->
+        key = { (if (past) "past:" else "now:") + it.key },
+    ) { row ->
+        val notice = row.notice
         val details = notice.mediaId?.let(state.metadata::get)
-        val fresh = isNew(notice)
+        val fresh = row.notices.any(isNew)
         Box(Modifier.animateItem().alpha(if (past) PAST_ALPHA else 1f)) {
             MediaItemHorizontal(
                 title = details?.title?.takeIf { it.isNotBlank() } ?: notice.title,
@@ -354,16 +326,18 @@ private fun LazyListScope.notices(
                     ) {
                         MarkerPill(notice.marker)
                         Text(
-                            notice.coordinatesLabel(),
+                            notice.coordinatesLabel(row.tracks),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
-                subtitle2 = notice.rawText?.takeIf { it.isNotBlank() }?.let { text ->
-                    {
-                        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                    }
+                subtitle2 = when {
+                    row.change != null -> { { DateChange(row.change, notice.marker, now, dayFormat) } }
+                    !notice.rawText.isNullOrBlank() -> { {
+                        Text(notice.rawText!!, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    } }
+                    else -> null
                 },
                 subtitle3 = (if (past) notice.goneAt else notice.firstSeenAt)?.let { at ->
                     {
@@ -391,6 +365,83 @@ private fun LazyListScope.notices(
             )
         }
     }
+}
+
+/** The old day struck through, the new day in bold, and by how much it moved; an explanation of the source below. */
+@Composable
+private fun DateChange(change: PostponementChange, marker: ObservationScheduleMarker, now: Instant, dayFormat: DateTimeFormatter) {
+    val locale = LocalConfiguration.current.locales[0]
+    val year = now.atZone(ZoneId.systemDefault()).year
+    // The year only where it is not this one, or where the change crosses a new year.
+    val format = if (change.from.year != year || change.to.year != year) remember(locale) {
+        DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMy"), locale)
+    } else dayFormat
+    val from = change.from.format(format)
+    val to = change.to.format(format)
+    // Only a shift in the direction the marker says: a source typo that moves a postponement backwards gets no number.
+    val shift = change.days.takeIf {
+        (marker == ObservationScheduleMarker.POSTPONED && it > 0) || (marker == ObservationScheduleMarker.RESCHEDULED && it != 0L)
+    }
+    val described = stringResource(R.string.postponements_change_description, from, to)
+    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = described }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = from,
+                style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                painter = painterResource(R.drawable.arrow_forward_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = to,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (shift != null) {
+                val signed = (if (shift > 0) "+" else "\u2212") + kotlin.math.abs(shift)
+                Text(
+                    text = pluralStringResource(R.plurals.postponements_shift_days, kotlin.math.abs(shift).toInt(), signed),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+        change.rest?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** One row of the list: the notices of one change, whose tracks differ only. */
+private data class NoticeRow(
+    val notices: List<ExtensionPostponementNotice>,
+    val change: PostponementChange?,
+) {
+    val notice: ExtensionPostponementNotice get() = notices.first()
+    val tracks: List<ObservationTrack> get() = notices.map { it.track }.distinct().sortedBy { it.ordinal }
+    val key: String get() = notices.joinToString("|") { it.presentationKey }
+}
+
+private fun List<ExtensionPostponementNotice>.groupedChanges(): List<NoticeRow> {
+    val rows = LinkedHashMap<List<Any?>, MutableList<ExtensionPostponementNotice>>()
+    val changes = HashMap<List<Any?>, PostponementChange?>()
+    forEach { notice ->
+        val change = PostponementChange.parse(notice.rawText)
+        // Merged only when everything but the track matches, the stated change included; otherwise they stay apart.
+        val identity = listOf(
+            notice.mediaId ?: notice.title, notice.providerSeriesKey, notice.sourceSeason, notice.installmentNumber,
+            notice.installmentKind, notice.marker, change?.from, change?.to, change?.rest,
+            if (change == null) notice.rawText else null, notice.goneAt != null,
+        )
+        rows.getOrPut(identity) { mutableListOf() }.add(notice)
+        changes[identity] = change
+    }
+    return rows.map { (identity, notices) -> NoticeRow(notices, changes[identity]) }
 }
 
 /** The kind of change as a colored pill: postponed, new date or cancelled read apart at a glance. */
@@ -423,7 +474,7 @@ private fun ObservationScheduleMarker.label(): String = when (this) {
 }
 
 @Composable
-private fun ExtensionPostponementNotice.coordinatesLabel(): String = buildList {
+private fun ExtensionPostponementNotice.coordinatesLabel(tracks: List<ObservationTrack>): String = buildList {
     sourceSeason?.let { add(stringResource(R.string.postponements_season, it)) }
     installmentNumber?.let {
         add(stringResource(when (installmentKind) {
@@ -433,11 +484,13 @@ private fun ExtensionPostponementNotice.coordinatesLabel(): String = buildList {
         }, it))
     }
     add(
-        when (track) {
-            ObservationTrack.DE_SUB -> "SUB"
-            ObservationTrack.DE_DUB -> "DUB"
-            ObservationTrack.UNKNOWN -> stringResource(R.string.postponements_track_unknown)
-        },
+        tracks.map { track ->
+            when (track) {
+                ObservationTrack.DE_SUB -> "SUB"
+                ObservationTrack.DE_DUB -> "DUB"
+                ObservationTrack.UNKNOWN -> stringResource(R.string.postponements_track_unknown)
+            }
+        }.joinToString(" + "),
     )
 }.joinToString(" · ")
 
