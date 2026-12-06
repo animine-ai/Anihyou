@@ -115,7 +115,7 @@
     <string name="matching_unmatched_suggestion">Nearest on AniList: %1$s</string>
     <string name="matching_unmatched_suggestion_held">Nearest on AniList: %1$s (already bound to season %2$d of this series)</string>
     <string name="matching_unmatched_season">Season %1$d</string>
-    <string name="matching_matched_now">Newly matched: %1$d</string>
+    <string name="matching_matched_now">Last run assigned %1$d</string>
     <string name="matching_assign">Assign</string>
     <string name="matching_assign_title">Choose the AniList entry</string>
     <string name="matching_first_episode">First AniList episode of this season (empty: 1)</string>
@@ -149,4 +149,14 @@
     <string name="matching_menu_rematch">Match all again</string>
     <string name="matching_menu_reset">Remove all mappings</string>
     <string name="matching_selection_count">%1$d selected</string>
+    <string name="matching_stat_assigned">Assigned</string>
+    <string name="matching_stat_open">Open</string>
+    <string name="matching_match_now_short">Assign now</string>
+    <string name="matching_search_now_short">Search AniList</string>
+    <string name="matching_search_now_hint">Search AniList asks for every open title one by one: slower, and it can miss.</string>
+    <string name="matching_stop">Stop</string>
+    <string name="matching_assigned_title">Assigned (%1$d)</string>
+    <string name="matching_maintenance">Maintenance</string>
+    <string name="matching_manual_badge">Manual</string>
+    <string name="matching_page">Page %1$d of %2$d</string>
 </resources>

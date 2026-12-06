@@ -75,14 +75,15 @@ private fun MatchingManagementUnavailable() {
 }
 
 /**
- * Two pages instead of one long one. The hub holds what is done to the matching (assign, rules, options); the list holds
- * what is looked at and changed entry by entry (search, filter, unassigned and saved mappings). Feedback ("saved") is a
- * snackbar, never a line that pushes the page around. Both use the shapes and rows of the settings pages.
+ * One page. What the user came for, the mappings, is the page itself: search and source filter at the top, then an
+ * overview that says how many series are assigned and how many are open (with the action that assigns them), then the
+ * open series, then the saved mappings. Maintenance (episode rules, matcher options when a matcher has any) is last.
+ * Wide actions (rematch or remove everything) sit in the bar's menu, away from the entries. Feedback is a snackbar.
+ * [startOnList] is kept for callers of the former two-page layout; it no longer changes anything.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchingManagementScreen(state: MatchingManagementState, event: MatchingManagementEvent, startOnList: Boolean = false) {
-    var onList by rememberSaveable { mutableStateOf(startOnList) }
     val editing = state.editor
     val assigning = state.unmatchedEditor
     val snackbar = remember { SnackbarHostState() }
@@ -91,15 +92,15 @@ fun MatchingManagementScreen(state: MatchingManagementState, event: MatchingMana
     // Picking the AniList entry is a page of its own (search field and posters like Discover), never a popup.
     if (editing != null) MappingEditor(state, editing, event)
     else if (assigning != null) UnmatchedEditor(state, assigning, event)
-    else if (onList) MatchingListPage(state, event, snackbar, onBack = { onList = false })
-    else MatchingHubPage(state, event, snackbar, openList = { onList = true })
+    else MatchingPage(state, event, snackbar)
     state.confirmation?.let { confirmation ->
         AlertDialog(onDismissRequest = event::dismissConfirmation,
             title = { Text(stringResource(if (confirmation.action == MappingAction.RESET) R.string.matching_reset else R.string.matching_rematch)) },
-            text = { Column {
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(scopeText(confirmation.scope, state))
                 Text(stringResource(R.string.matching_confirm_count, confirmation.token.count))
-                Text(stringResource(if (confirmation.action == MappingAction.RESET) R.string.matching_reset_help else R.string.matching_rematch_help))
+                Text(stringResource(if (confirmation.action == MappingAction.RESET) R.string.matching_reset_help else R.string.matching_rematch_help),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } },
             confirmButton = { TextButton(onClick = event::confirm, enabled = confirmation.token.count > 0,
                 modifier = Modifier.testTag("matching-confirm-action")) {
@@ -117,109 +118,14 @@ fun MatchingManagementScreen(state: MatchingManagementState, event: MatchingMana
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MatchingHubPage(
-    state: MatchingManagementState, event: MatchingManagementEvent, snackbar: SnackbarHostState, openList: () -> Unit,
-) {
+private fun MatchingPage(state: MatchingManagementState, event: MatchingManagementEvent, snackbar: SnackbarHostState) {
     val nav = LocalNavActionManager.current
-    val idle = !state.busy && !state.preparing && state.confirmation == null
-    DefaultScaffoldWithSmallTopAppBar(title = stringResource(R.string.matching_title),
-        navigationIcon = { BackIconButton(nav::goBack) }, snackbarHost = { SnackbarHost(snackbar) },
-        scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize().testTag("matching-hub"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
-            item { PreferencesTitle(stringResource(R.string.matching_hub_assign)) }
-            item {
-                // The loading mark of the row is the only progress; tapping the row while it runs stops the run.
-                PlainPreference(title = stringResource(R.string.matching_match_now),
-                    subtitle = stringResource(R.string.matching_hub_unassigned, state.unmatched.size),
-                    icon = CoreR.drawable.refresh_24, enabled = idle || running(state, MatchRun.MATCH),
-                    isLoading = running(state, MatchRun.MATCH),
-                    onClick = event::matchNow, shape = preferenceShape(0, 2),
-                    modifier = Modifier.testTag("matching-match-now"))
-            }
-            item {
-                // Only on the user's wish: one AniList search per open title is slow, guesses and loads AniList.
-                PlainPreference(title = stringResource(R.string.matching_search_now),
-                    subtitle = stringResource(R.string.matching_search_now_summary), icon = CoreR.drawable.search_24,
-                    enabled = (idle && state.unmatched.isNotEmpty()) || running(state, MatchRun.SEARCH),
-                    isLoading = running(state, MatchRun.SEARCH),
-                    onClick = event::searchNow, shape = preferenceShape(1, 2),
-                    modifier = Modifier.testTag("matching-search-now"))
-            }
-            state.lastMatched?.let { matched ->
-                item {
-                    Text(stringResource(R.string.matching_matched_now, matched), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("matching-matched-now"))
-                }
-            }
-            item { PreferencesTitle(stringResource(R.string.matching_saved_title)) }
-            item {
-                PlainPreference(title = stringResource(R.string.matching_hub_manage),
-                    subtitle = stringResource(R.string.matching_hub_manage_summary, state.page.scopeTotal, state.unmatched.size),
-                    icon = CoreR.drawable.format_list_bulleted_24, onClick = openList, shape = singleShape,
-                    modifier = Modifier.testTag("matching-open-list"))
-            }
-            item { PreferencesTitle(stringResource(R.string.malsync_rules)) }
-            item {
-                PlainPreference(title = stringResource(R.string.malsync_rules_update),
-                    subtitle = stringResource(R.string.malsync_rules_description),
-                    icon = CoreR.drawable.refresh_24,
-                    enabled = !state.busy && !state.preparing && !state.episodeRules.checking,
-                    isLoading = state.episodeRules.checking,
-                    onClick = event::updateEpisodeRules, shape = singleShape,
-                    modifier = Modifier.testTag("matching-update-episode-rules"))
-            }
-            state.episodeRules.checkedAt?.let { timestamp ->
-                item {
-                    Text(stringResource(R.string.malsync_rules_last_checked,
-                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
-                            java.text.DateFormat.SHORT).format(java.util.Date(timestamp))),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
-                }
-            }
-            if (!state.episodeRules.checking && state.episodeRules.completed) item {
-                Text(stringResource(R.string.malsync_rules_result, state.episodeRules.updated, state.episodeRules.failed),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("matching-episode-rules-result"))
-            }
-            item { PreferencesTitle(stringResource(R.string.matching_configuration)) }
-            if (state.options.isEmpty()) item {
-                Text(stringResource(R.string.matching_no_options), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-            }
-            val optionCount = state.options.size + if (state.options.isNotEmpty()) 1 else 0
-            itemsIndexed(state.options, key = { _, option -> option.key }) { index, option ->
-                ListPreference(title = option.label, values = option.choices.toImmutableList(),
-                    icon = CoreR.drawable.settings_24,
-                    preferenceValue = option.value, onValueChange = { event.setOption(option.key, it) },
-                    shape = preferenceShape(index, optionCount))
-            }
-            if (state.options.isNotEmpty()) item {
-                PlainPreference(title = stringResource(R.string.matching_reset_configuration),
-                    icon = CoreR.drawable.refresh_24, enabled = !state.busy, onClick = event::askConfigurationReset,
-                    shape = preferenceShape(optionCount - 1, optionCount),
-                    modifier = Modifier.testTag("matching-reset-configuration"))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MatchingListPage(
-    state: MatchingManagementState, event: MatchingManagementEvent, snackbar: SnackbarHostState, onBack: () -> Unit,
-) {
-    BackHandler(onBack = onBack)
     val unmatched = state.visibleUnmatched
     val idle = !state.busy && !state.preparing && state.confirmation == null
-    // The wide actions (everything / the filtered source) sit in the menu of the bar, away from the entries.
     val wideScope: MappingScope? = if (state.searching) null else state.query.source?.let { MappingScope.Source(it) } ?: MappingScope.All
     var menu by remember { mutableStateOf(false) }
     DefaultScaffoldWithSmallTopAppBar(title = stringResource(R.string.matching_list_title),
-        navigationIcon = { BackIconButton(onBack) }, snackbarHost = { SnackbarHost(snackbar) },
+        navigationIcon = { BackIconButton(nav::goBack) }, snackbarHost = { SnackbarHost(snackbar) },
         actions = {
             if (wideScope != null) Box {
                 IconButton(onClick = { menu = true }, enabled = idle, modifier = Modifier.testTag("matching-menu")) {
@@ -228,27 +134,29 @@ private fun MatchingListPage(
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
                     val suffix = if (wideScope is MappingScope.All) "all" else "source"
                     DropdownMenuItem(text = { Text(stringResource(R.string.matching_menu_rematch)) },
+                        leadingIcon = { Icon(painterResource(CoreR.drawable.refresh_24), contentDescription = null) },
                         modifier = Modifier.testTag("matching-rematch-$suffix"),
                         onClick = { menu = false; event.prepare(MappingAction.REMATCH, wideScope) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.matching_menu_reset),
-                        color = MaterialTheme.colorScheme.error) },
+                    DropdownMenuItem(text = { Text(stringResource(R.string.matching_menu_reset), color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(painterResource(CoreR.drawable.delete_24), contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error) },
                         modifier = Modifier.testTag("matching-reset-$suffix"),
                         onClick = { menu = false; event.prepare(MappingAction.RESET, wideScope) })
                 }
             }
         },
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Box(Modifier.padding(padding).fillMaxSize().testTag("matching-hub")) {
             LazyColumn(Modifier.fillMaxSize().testTag("matching-list"),
-                contentPadding = PaddingValues(top = 8.dp, bottom = if (state.selected.isNotEmpty()) 104.dp else 24.dp)) {
+                contentPadding = PaddingValues(top = 8.dp, bottom = if (state.selected.isNotEmpty()) 152.dp else 24.dp)) {
                 item {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SearchPillField(value = state.query.text, onValueChange = event::search,
                             placeholder = stringResource(R.string.matching_search), enabled = !state.busy,
                             modifier = Modifier.testTag("matching-search"))
-                        SourceFilter(state, event)
+                        if (state.sourceFacets.size > 1 || state.query.source != null) SourceFilter(state, event)
                         if (state.loading || state.preparing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        // A rematch started from this list has no row of its own to stop it with: its progress and the stop stay here.
+                        // A rematch started from the menu or the selection has no button of its own: its progress and stop stay here.
                         if (state.busy && state.activeRun == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
                             state.progress?.let { Text(stringResource(R.string.matching_progress, it.completed, it.total),
@@ -259,33 +167,16 @@ private fun MatchingListPage(
                         }
                     }
                 }
+                if (!state.searching) item { OverviewCard(state, event, idle) }
                 if (unmatched.isNotEmpty()) {
                     item { PreferencesTitle(stringResource(R.string.matching_unmatched_title, unmatched.size)) }
                     itemsIndexed(unmatched.take(UNMATCHED_SHOWN), key = { _, series -> "unmatched-${series.source.testTagPart()}-${series.seriesKey}-${series.season}" }) { index, series ->
-                        Card(onClick = { event.openUnmatched(series) }, enabled = !state.busy && !state.preparing,
-                            shape = preferenceShape(index, minOf(unmatched.size, UNMATCHED_SHOWN)),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).fillMaxWidth()
-                                .testTag("unmatched-row-${series.seriesKey}-${series.season}")) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                Text(series.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(listOf(series.sourceLabel.takeIf { it.isNotBlank() },
-                                    stringResource(R.string.matching_unmatched_season, series.season)).filterNotNull().joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                series.suggestion?.let { suggestion ->
-                                    Text(suggestion.heldBySeason?.let { stringResource(R.string.matching_unmatched_suggestion_held, suggestion.title, it) }
-                                        ?: stringResource(R.string.matching_unmatched_suggestion, suggestion.title),
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("unmatched-suggestion-${series.seriesKey}-${series.season}"))
-                                }
-                            }
-                        }
+                        UnmatchedRow(series, enabled = !state.busy && !state.preparing,
+                            shape = preferenceShape(index, minOf(unmatched.size, UNMATCHED_SHOWN)), onClick = { event.openUnmatched(series) })
                     }
                 }
                 if (!state.loading && state.page.total == 0 && unmatched.isEmpty()) item {
-                    Box(Modifier.fillParentMaxWidth().fillParentMaxHeight(0.6f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillParentMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
                         CenteredMessage(
                             iconRes = if (state.searching) CoreR.drawable.search_24 else CoreR.drawable.format_list_bulleted_24,
                             text = if (state.searching) stringResource(R.string.matching_no_results, state.query.text.trim())
@@ -296,31 +187,21 @@ private fun MatchingListPage(
                 }
                 if (state.page.total > 0) {
                     item {
-                        Column {
-                            PreferencesTitle(stringResource(R.string.matching_saved_title))
-                            Text(stringResource(R.string.matching_list_count, state.page.total, state.page.scopeTotal),
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { PreferencesTitle(stringResource(R.string.matching_assigned_title, state.page.total)) }
+                            // Only a search or filter makes the count differ from the overview's; then it says so.
+                            if (state.page.total != state.page.scopeTotal) Text(
+                                stringResource(R.string.matching_list_count, state.page.total, state.page.scopeTotal),
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp).testTag("matching-count"))
-                            MappingPager(state, event, "top")
+                                modifier = Modifier.padding(end = 24.dp).testTag("matching-count"))
                         }
                     }
                     itemsIndexed(state.page.entries, key = { _, entry -> entry.id }) { index, entry ->
-                        Card(onClick = { event.open(entry) }, enabled = !state.busy && !state.preparing,
+                        MappingRow(entry, selected = entry.id in state.selected, enabled = !state.busy && !state.preparing,
                             shape = preferenceShape(index, state.page.entries.size),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).fillMaxWidth().testTag("mapping-row-${entry.id}")) {
-                            Row(Modifier.padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val selectionLabel = stringResource(R.string.matching_select_entry,
-                                    entry.sourceTitle?.takeIf { it.isNotBlank() } ?: entry.sourceIdentity,
-                                    entry.sourceLabel, entry.partLabel)
-                                Checkbox(checked = entry.id in state.selected,
-                                    onCheckedChange = { event.select(entry, it) }, enabled = !state.busy && !state.preparing,
-                                    modifier = Modifier.testTag("mapping-select-${entry.id}").semantics { contentDescription = selectionLabel })
-                                Column(Modifier.weight(1f).padding(end = 8.dp)) { MappingIdentity(entry) }
-                            }
-                        }
+                            onClick = { event.open(entry) }, onSelect = { event.select(entry, it) })
                     }
-                    item { MappingPager(state, event, "bottom") }
+                    item { MappingPager(state, event) }
                 }
                 if (state.recentResults.isNotEmpty()) item {
                     Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -331,10 +212,150 @@ private fun MatchingListPage(
                         }
                     }
                 }
+                if (!state.searching) maintenance(state, event)
             }
             if (state.selected.isNotEmpty()) SelectionBar(state, event, idle,
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
         }
+    }
+}
+
+/** How many series are assigned and how many are open, and the one action that assigns the open ones. */
+@Composable
+private fun OverviewCard(state: MatchingManagementState, event: MatchingManagementEvent, idle: Boolean) {
+    val open = state.scopedUnmatched.size
+    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().testTag("matching-overview")) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Stat(state.page.scopeTotal, stringResource(R.string.matching_stat_assigned), MaterialTheme.colorScheme.onSurface)
+                Stat(open, stringResource(R.string.matching_stat_open),
+                    if (open > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (open == 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(painterResource(CoreR.drawable.check_circle_24), contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.matching_unmatched_empty), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (open > 0 || running(state, MatchRun.MATCH) || running(state, MatchRun.SEARCH)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val matching = running(state, MatchRun.MATCH)
+                    // While a run goes on, its own button shows it and a second tap stops it.
+                    FilledTonalButton(onClick = event::matchNow, enabled = idle || matching,
+                        modifier = Modifier.testTag("matching-match-now")) {
+                        if (matching) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(painterResource(CoreR.drawable.refresh_24), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(if (matching) R.string.matching_stop else R.string.matching_match_now_short))
+                    }
+                    val searching = running(state, MatchRun.SEARCH)
+                    TextButton(onClick = event::searchNow, enabled = (idle && open > 0) || searching,
+                        modifier = Modifier.testTag("matching-search-now")) {
+                        if (searching) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+                        Text(stringResource(if (searching) R.string.matching_stop else R.string.matching_search_now_short))
+                    }
+                }
+                Text(stringResource(R.string.matching_search_now_hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            state.lastMatched?.let { matched ->
+                Text(stringResource(R.string.matching_matched_now, matched), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("matching-matched-now"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(value: Int, label: String, color: Color) {
+    Column {
+        Text(value.toString(), style = MaterialTheme.typography.headlineMedium, color = color)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun UnmatchedRow(series: UnmatchedSeries, enabled: Boolean, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
+    Card(onClick = onClick, enabled = enabled, shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).fillMaxWidth()
+            .testTag("unmatched-row-${series.seriesKey}-${series.season}")) {
+        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(series.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOf(series.sourceLabel.takeIf { it.isNotBlank() },
+                    stringResource(R.string.matching_unmatched_season, series.season)).filterNotNull().joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                series.suggestion?.let { suggestion ->
+                    Text(suggestion.heldBySeason?.let { stringResource(R.string.matching_unmatched_suggestion_held, suggestion.title, it) }
+                        ?: stringResource(R.string.matching_unmatched_suggestion, suggestion.title),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp).testTag("unmatched-suggestion-${series.seriesKey}-${series.season}"))
+                }
+            }
+            Icon(painterResource(CoreR.drawable.add_link_24), contentDescription = stringResource(R.string.matching_assign),
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp).size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun MappingRow(
+    entry: ManagedMapping, selected: Boolean, enabled: Boolean, shape: androidx.compose.ui.graphics.Shape,
+    onClick: () -> Unit, onSelect: (Boolean) -> Unit,
+) {
+    Card(onClick = onClick, enabled = enabled, shape = shape,
+        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).fillMaxWidth().testTag("mapping-row-${entry.id}")) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 4.dp)) { MappingIdentity(entry) }
+            val selectionLabel = stringResource(R.string.matching_select_entry,
+                entry.sourceTitle?.takeIf { it.isNotBlank() } ?: entry.sourceIdentity, entry.sourceLabel, entry.partLabel)
+            Checkbox(checked = selected, onCheckedChange = onSelect, enabled = enabled,
+                modifier = Modifier.testTag("mapping-select-${entry.id}").semantics { contentDescription = selectionLabel })
+        }
+    }
+}
+
+/** Episode rules and, only when the matcher has any, its options: things done now and then, so they come last. */
+private fun androidx.compose.foundation.lazy.LazyListScope.maintenance(state: MatchingManagementState, event: MatchingManagementEvent) {
+    item { PreferencesTitle(stringResource(R.string.matching_maintenance)) }
+    val rows = 1 + state.options.size + if (state.options.isNotEmpty()) 1 else 0
+    item {
+        val checked = state.episodeRules.checkedAt?.let {
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))
+        }
+        PlainPreference(title = stringResource(R.string.malsync_rules_update),
+            subtitle = checked?.let { stringResource(R.string.malsync_rules_last_checked, it) }
+                ?: stringResource(R.string.malsync_rules_description),
+            icon = CoreR.drawable.refresh_24,
+            enabled = !state.busy && !state.preparing && !state.episodeRules.checking,
+            isLoading = state.episodeRules.checking,
+            onClick = event::updateEpisodeRules, shape = preferenceShape(0, rows),
+            modifier = Modifier.testTag("matching-update-episode-rules"))
+    }
+    if (!state.episodeRules.checking && state.episodeRules.completed) item {
+        Text(stringResource(R.string.malsync_rules_result, state.episodeRules.updated, state.episodeRules.failed),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("matching-episode-rules-result"))
+    }
+    itemsIndexed(state.options, key = { _, option -> option.key }) { index, option ->
+        ListPreference(title = option.label, values = option.choices.toImmutableList(),
+            icon = CoreR.drawable.settings_24,
+            preferenceValue = option.value, onValueChange = { event.setOption(option.key, it) },
+            shape = preferenceShape(index + 1, rows))
+    }
+    if (state.options.isNotEmpty()) item {
+        PlainPreference(title = stringResource(R.string.matching_reset_configuration),
+            icon = CoreR.drawable.refresh_24, enabled = !state.busy, onClick = event::askConfigurationReset,
+            shape = preferenceShape(rows - 1, rows),
+            modifier = Modifier.testTag("matching-reset-configuration"))
     }
 }
 
@@ -344,34 +365,43 @@ private fun SelectionBar(state: MatchingManagementState, event: MatchingManageme
     val scope = MappingScope.Entries(state.selected.mapValues { it.value.revision })
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer,
         tonalElevation = 3.dp, shadowElevation = 6.dp, modifier = modifier.fillMaxWidth().testTag("matching-selection-bar")) {
-        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.matching_selection_count, state.selected.size), style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f))
-            TextButton(onClick = { event.prepare(MappingAction.REMATCH, scope) }, enabled = enabled,
-                modifier = Modifier.testTag("matching-rematch-selection")) { Text(stringResource(R.string.matching_rematch)) }
-            TextButton(onClick = { event.prepare(MappingAction.RESET, scope) }, enabled = enabled,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.testTag("matching-reset-selection")) { Text(stringResource(R.string.matching_reset)) }
-            IconButton(onClick = event::clearSelection, enabled = enabled, modifier = Modifier.testTag("matching-clear-selection")) {
-                Icon(painterResource(CoreR.drawable.close_24), contentDescription = stringResource(R.string.matching_clear_selection))
+        // Two lines: German labels are long, and a single row squeezed the count into one letter per line.
+        Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.matching_selection_count, state.selected.size), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, modifier = Modifier.weight(1f))
+                IconButton(onClick = event::clearSelection, enabled = enabled, modifier = Modifier.testTag("matching-clear-selection")) {
+                    Icon(painterResource(CoreR.drawable.close_24), contentDescription = stringResource(R.string.matching_clear_selection))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { event.prepare(MappingAction.REMATCH, scope) }, enabled = enabled,
+                    modifier = Modifier.testTag("matching-rematch-selection")) { Text(stringResource(R.string.matching_rematch), maxLines = 1) }
+                TextButton(onClick = { event.prepare(MappingAction.RESET, scope) }, enabled = enabled,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("matching-reset-selection")) { Text(stringResource(R.string.matching_reset), maxLines = 1) }
             }
         }
     }
 }
 
-/** Previous and next page of the saved mappings; shown above and below the list, only when there is more than one page. */
+/** Previous and next page of the saved mappings, below them, only when there is more than one page. */
 @Composable
-private fun MappingPager(state: MatchingManagementState, event: MatchingManagementEvent, position: String) {
+private fun MappingPager(state: MatchingManagementState, event: MatchingManagementEvent) {
     val hasPrevious = state.query.offset > 0
     val hasNext = state.query.offset + state.page.entries.size < state.page.total
     if (!hasPrevious && !hasNext) return
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 1.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    val pages = (state.page.total + state.query.limit - 1) / state.query.limit
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { event.page(state.query.offset - state.query.limit) },
             enabled = hasPrevious && !state.busy && !state.loading,
-            modifier = Modifier.testTag("matching-previous" + if (position == "top") "-top" else "")) { Text(stringResource(R.string.matching_previous)) }
+            modifier = Modifier.testTag("matching-previous")) { Text(stringResource(R.string.matching_previous)) }
+        Text(stringResource(R.string.matching_page, state.query.offset / state.query.limit + 1, pages),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
         TextButton(onClick = { event.page(state.query.offset + state.query.limit) },
             enabled = hasNext && !state.busy && !state.loading,
-            modifier = Modifier.testTag("matching-next" + if (position == "top") "-top" else "")) { Text(stringResource(R.string.matching_next)) }
+            modifier = Modifier.testTag("matching-next")) { Text(stringResource(R.string.matching_next)) }
     }
 }
 
@@ -401,13 +431,25 @@ private fun MappingIdentity(entry: ManagedMapping) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Text(entry.sourceTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.matching_source_id, entry.sourceIdentity),
         style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    Text(entry.targetTitle?.takeIf { it.isNotBlank() }?.let { "$it · AniList #${entry.mediaId}" } ?: "AniList #${entry.mediaId}",
-        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    // One short line for everything else: where it comes from, which part, and who decided.
-    Text(listOf(entry.sourceLabel.ifBlank { stringResource(R.string.matching_unknown_source) },
-        entry.partLabel.takeIf { it.isNotBlank() },
-        stringResource(if (entry.manual) R.string.matching_manual else R.string.matching_automatic)).filterNotNull().joinToString(" · "),
-        style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(CoreR.drawable.arrow_forward_20), contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 4.dp).size(14.dp))
+        // The AniList number only when there is no title to show; it is noise next to one.
+        Text(entry.targetTitle?.takeIf { it.isNotBlank() } ?: "AniList #${entry.mediaId}",
+            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(top = 2.dp)) {
+        Text(listOf(entry.sourceLabel.ifBlank { stringResource(R.string.matching_unknown_source) },
+            entry.partLabel.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
+        // Only the user's own decisions are marked; an accepted automatic match is the normal case and says nothing.
+        if (entry.manual) Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(50)) {
+            Text(stringResource(R.string.matching_manual_badge), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        }
+    }
 }
 
 @Composable

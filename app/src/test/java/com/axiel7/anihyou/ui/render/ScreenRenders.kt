@@ -17,6 +17,18 @@ import com.axiel7.anihyou.feature.calendar.PostponementMediaMetadata
 import com.axiel7.anihyou.feature.calendar.PostponementsUiState
 import com.axiel7.anihyou.feature.calendar.PostponementsViewContent
 import com.axiel7.anihyou.feature.settings.source.ExtensionDataSourcePreferences
+import com.axiel7.anihyou.feature.settings.source.matching.MatchingManagementEvent
+import com.axiel7.anihyou.feature.settings.source.matching.MatchingManagementScreen
+import com.axiel7.anihyou.feature.settings.source.matching.MatchingManagementState
+import com.axiel7.anihyou.release.core.api.EpisodeRulesUpdateStatus
+import com.axiel7.anihyou.release.core.api.ManagedMapping
+import com.axiel7.anihyou.feature.settings.source.matching.MappingAction
+import com.axiel7.anihyou.release.core.api.MappingPage
+import com.axiel7.anihyou.release.core.api.MappingScope
+import com.axiel7.anihyou.release.core.api.MappingSourceFacet
+import com.axiel7.anihyou.feature.settings.source.matching.MappingTarget
+import com.axiel7.anihyou.release.core.api.UnmatchedSeries
+import com.axiel7.anihyou.release.core.api.UnmatchedSuggestion
 import com.axiel7.anihyou.feature.settings.source.ExtensionSourcesEvent
 import com.axiel7.anihyou.feature.settings.source.ExtensionSourcesSettingsSection
 import com.axiel7.anihyou.feature.settings.source.ExtensionSourcesUiState
@@ -171,5 +183,55 @@ class ScreenRenders {
 
     @Test fun dataSourceLight() = render("extensions-data-source-light") {
         Scrolling { ExtensionDataSourcePreferences(extensions, noEvents) }
+    }
+
+    // ---- Matching
+
+    private val matching = MatchingManagementState(
+        loading = false,
+        page = MappingPage(
+            entries = listOf(
+                ManagedMapping("m1", "r1", activeKey, "AniWorld", "Frieren", "frieren", "Staffel 2", 2, "Frieren: Beyond Journey's End Season 2", manual = true),
+                ManagedMapping("m2", "r1", activeKey, "AniWorld", "Blue Box", "blue-box", "Staffel 2", 3, "Blue Box Season 2"),
+                ManagedMapping("m3", "r1", activeKey, "AniWorld", "Kaiju No. 8", "kaiju-no-8", "Staffel 2", 1, "Kaiju No. 8 Season 2"),
+            ),
+            total = 128, sources = listOf(MappingSourceFacet(activeKey, "AniWorld", 128)), scopeTotal = 128,
+        ),
+        unmatched = listOf(
+            UnmatchedSeries(activeKey, "psyren", 1, "PSYREN", UnmatchedSuggestion(9, "PSYREN", 0.82), "AniWorld"),
+            UnmatchedSeries(activeKey, "tank-chair", 1, "TANK CHAIR", null, "AniWorld"),
+        ),
+        episodeRules = EpisodeRulesUpdateStatus(checkedAt = now.minusSeconds(3 * 86400).toEpochMilli()),
+        lastMatched = 3,
+    )
+
+    private val noMatchingEvents = object : MatchingManagementEvent {
+        override fun search(text: String) = Unit
+        override fun filter(source: ExtensionSelectionKey?) = Unit
+        override fun page(offset: Int) = Unit
+        override fun select(entry: ManagedMapping, selected: Boolean) = Unit
+        override fun clearSelection() = Unit
+        override fun open(entry: ManagedMapping) = Unit
+        override fun closeEditor() = Unit
+        override fun targetQuery(text: String) = Unit
+        override fun findTargets(next: Boolean) = Unit
+        override fun choose(target: MappingTarget) = Unit
+        override fun correct() = Unit
+        override fun prepare(action: MappingAction, scope: MappingScope) = Unit
+        override fun dismissConfirmation() = Unit
+        override fun confirm() = Unit
+        override fun cancel() = Unit
+        override fun setOption(key: String, value: String) = Unit
+        override fun askConfigurationReset() = Unit
+        override fun dismissConfigurationReset() = Unit
+        override fun resetConfiguration() = Unit
+    }
+
+    @Test fun matchingHub() = render("matching-hub") { MatchingManagementScreen(matching, noMatchingEvents) }
+
+    @Test fun matchingList() = render("matching-list") { MatchingManagementScreen(matching, noMatchingEvents, startOnList = true) }
+
+    @Test fun matchingListDark() = render("matching-list-dark", dark = true) {
+        MatchingManagementScreen(matching.copy(selected = mapOf("m2" to matching.page.entries[1])), noMatchingEvents, startOnList = true)
     }
 }

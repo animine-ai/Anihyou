@@ -115,7 +115,7 @@
     <string name="matching_unmatched_suggestion">Am nächsten bei AniList: %1$s</string>
     <string name="matching_unmatched_suggestion_held">Am nächsten bei AniList: %1$s (bereits Staffel %2$d dieser Serie zugeordnet)</string>
     <string name="matching_unmatched_season">Staffel %1$d</string>
-    <string name="matching_matched_now">Neu zugeordnet: %1$d</string>
+    <string name="matching_matched_now">Letzter Lauf: %1$d neu zugeordnet</string>
     <string name="matching_assign">Zuordnen</string>
     <string name="matching_assign_title">AniList-Eintrag wählen</string>
     <string name="matching_first_episode">Erste AniList-Folge dieser Staffel (leer: 1)</string>
@@ -149,4 +149,14 @@
     <string name="matching_menu_rematch">Alle erneut abgleichen</string>
     <string name="matching_menu_reset">Alle Zuordnungen entfernen</string>
     <string name="matching_selection_count">%1$d ausgewählt</string>
+    <string name="matching_stat_assigned">Zugeordnet</string>
+    <string name="matching_stat_open">Offen</string>
+    <string name="matching_match_now_short">Jetzt zuordnen</string>
+    <string name="matching_search_now_short">Bei AniList suchen</string>
+    <string name="matching_search_now_hint">„Bei AniList suchen“ fragt jeden offenen Titel einzeln ab: langsamer, kann danebenliegen.</string>
+    <string name="matching_stop">Stoppen</string>
+    <string name="matching_assigned_title">Zugeordnet (%1$d)</string>
+    <string name="matching_maintenance">Wartung</string>
+    <string name="matching_manual_badge">Manuell</string>
+    <string name="matching_page">Seite %1$d von %2$d</string>
 </resources>

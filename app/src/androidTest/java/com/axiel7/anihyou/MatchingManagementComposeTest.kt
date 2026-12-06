@@ -41,7 +41,7 @@ class MatchingManagementComposeTest {
         composeRule.setContent { MaterialTheme { MatchingManagementScreen(fixture(), event, startOnList = true) } }
         composeRule.onNodeWithTag("matching-list").performScrollToNode(hasTestTag("mapping-row-fixture"))
         composeRule.onNodeWithText(entry.sourceTitle!!).assertIsDisplayed()
-        composeRule.onNodeWithText("AniList target · AniList #42").assertIsDisplayed()
+        composeRule.onNodeWithText("AniList target").assertIsDisplayed()
         composeRule.onNodeWithText(entry.partLabel, substring = true).assertIsDisplayed()
         capture("matching-list") { composeRule.onNodeWithText(entry.sourceTitle!!).assertIsDisplayed() }
         assertEquals(0, event.starts)
@@ -125,7 +125,7 @@ class MatchingManagementComposeTest {
         composeRule.runOnIdle { state.value = state.value.copy(episodeRules = EpisodeRulesUpdateStatus(checking = true)) }
         composeRule.onNodeWithTag("matching-update-episode-rules").assertIsNotEnabled()
         composeRule.runOnIdle { state.value = state.value.copy(episodeRules = EpisodeRulesUpdateStatus(updated = 2, failed = 1, completed = true)) }
-        composeRule.onNodeWithTag("matching-hub").performScrollToNode(hasTestTag("matching-episode-rules-result"))
+        composeRule.onNodeWithTag("matching-list").performScrollToNode(hasTestTag("matching-episode-rules-result"))
         composeRule.onNodeWithTag("matching-episode-rules-result").assertIsDisplayed()
         capture("matching-malsync-rules") { composeRule.onNodeWithTag("matching-episode-rules-result").assertIsDisplayed() }
     }
