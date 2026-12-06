@@ -1,1 +1,0 @@
-int xml ep02_test_network_security_config 0x0

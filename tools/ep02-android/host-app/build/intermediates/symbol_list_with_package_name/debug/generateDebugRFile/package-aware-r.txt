@@ -1,2 +1,0 @@
-de.kiyori.ep02
-xml ep02_test_network_security_config

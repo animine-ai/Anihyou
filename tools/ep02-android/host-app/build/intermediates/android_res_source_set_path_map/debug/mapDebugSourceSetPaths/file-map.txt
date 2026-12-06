@@ -1,8 +1,0 @@
-de.kiyori.ep02.ep02-runtime-app-pngs-0 /home/user/Anihyou/tools/ep02-android/host-app/build/generated/res/pngs/debug
-de.kiyori.ep02.ep02-runtime-app-updated_navigation_xml-1 /home/user/Anihyou/tools/ep02-android/host-app/build/generated/updated_navigation_xml/debug
-de.kiyori.ep02.ep02-runtime-app-packageDebugResources-2 /home/user/Anihyou/tools/ep02-android/host-app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
-de.kiyori.ep02.ep02-runtime-app-packageDebugResources-3 /home/user/Anihyou/tools/ep02-android/host-app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
-de.kiyori.ep02.ep02-runtime-app-debug-4 /home/user/Anihyou/tools/ep02-android/host-app/build/intermediates/merged_res/debug/mergeDebugResources
-de.kiyori.ep02.ep02-runtime-app-debug-5 /home/user/Anihyou/tools/ep02-android/host-app/src/debug/res
-de.kiyori.ep02.ep02-runtime-app-main-6 /home/user/Anihyou/tools/ep02-android/host-app/src/main/res
-gradleHome-0 /root/.gradle
