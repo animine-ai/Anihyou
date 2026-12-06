@@ -52,6 +52,7 @@ class ExtensionReleaseRefreshWorkerTest {
 
     private fun manager(infos: List<WorkInfo> = emptyList()): WorkManager = mockk<WorkManager>(relaxed = true).also {
         every { it.getWorkInfosByTagFlow(WorkManagerExtensionReleaseRefreshScheduler.SLOT_TAG) } returns flowOf(infos)
+        every { it.getWorkInfosForUniqueWorkFlow(any()) } returns flowOf(emptyList())
     }
 
     @Test fun `the slot chain enqueues the next planned slot as a keep-unique work and no periodic job`() {
@@ -178,13 +179,23 @@ class ExtensionReleaseRefreshWorkerTest {
         assertEquals(setOf(ExtensionRefreshTrigger.PROCESS_START.name, ExtensionRefreshTrigger.FOREGROUND.name),
             auto.map { it.second.workSpec.input.getString(ExtensionReleaseRefreshWorker.INPUT_TRIGGER) }.toSet())
         verify(exactly = 2) { manager.enqueueUniqueWork(WorkManagerExtensionReleaseRefreshScheduler.AUTO, ExistingWorkPolicy.KEEP, any<OneTimeWorkRequest>()) }
-        verify { manager.enqueueUniqueWork(WorkManagerExtensionReleaseRefreshScheduler.MANUAL, ExistingWorkPolicy.KEEP, any<OneTimeWorkRequest>()) }
+        // Nothing of it runs: a waiting manual work is replaced, so a tap is never swallowed by a retry backoff.
+        verify { manager.enqueueUniqueWork(WorkManagerExtensionReleaseRefreshScheduler.MANUAL, ExistingWorkPolicy.REPLACE, any<OneTimeWorkRequest>()) }
         val deferred = requests.single { it.first.startsWith(WorkManagerExtensionReleaseRefreshScheduler.DEFERRED) }.second
         assertEquals(1_800_000L, deferred.workSpec.initialDelay)
         assertEquals(1, deferred.workSpec.input.getInt(ExtensionReleaseRefreshWorker.INPUT_CHAIN, 0))
         assertEquals(60_000L, auto.first().second.workSpec.backoffDelayDuration)
         scheduler.cancel()
         verify { manager.cancelAllWorkByTag(WorkManagerExtensionReleaseRefreshScheduler.TAG) }
+    }
+
+    @Test fun `a manual refresh that is running keeps going and a second tap does not cancel it`() {
+        val manager = manager()
+        val running = mockk<WorkInfo> { every { state } returns WorkInfo.State.RUNNING }
+        every { manager.getWorkInfosForUniqueWorkFlow(WorkManagerExtensionReleaseRefreshScheduler.MANUAL) } returns flowOf(listOf(running))
+        scheduler(manager).scheduleNow()
+        verify { manager.enqueueUniqueWork(WorkManagerExtensionReleaseRefreshScheduler.MANUAL, ExistingWorkPolicy.KEEP, any<OneTimeWorkRequest>()) }
+        verify(exactly = 0) { manager.enqueueUniqueWork(WorkManagerExtensionReleaseRefreshScheduler.MANUAL, ExistingWorkPolicy.REPLACE, any<OneTimeWorkRequest>()) }
     }
 
     @Test fun `typed skips finish the work, only transient failures retry, and cancellation is never swallowed`() = runBlocking {

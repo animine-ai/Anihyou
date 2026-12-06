@@ -118,6 +118,57 @@ class AniWorldExtensionTargetSourceTest {
         }
     }
 
+    /**
+     * Six open episodes and four places per run: the places rotate by when the host last asked each target. Before, the
+     * store never learned of extension runs, so the same four oldest episodes were chosen again and again and the newer
+     * ones of the day were never checked on their page.
+     */
+    @Test
+    fun theFourPlacesRotateThroughEveryOpenEpisodeInsteadOfAskingTheSameOldestAgain() = runBlocking {
+        val keys = (1..6).associateWith { episode ->
+            CanonicalReleaseIdentity.from(evidence.copy(installment = Installment.Episode(episode)))!!.key
+        }
+        val candidates = keys.map { (episode, key) ->
+            DirectTargetCandidate(
+                canonicalUrl = "mapped-coordinate-$episode", exactTargetKey = key, tracks = setOf("DE_SUB"), priority = 1,
+                // The older the episode, the earlier it became eligible: without rotation 1 to 4 would always win.
+                firstEligibleAt = now.minusSeconds(3600L * (10 - episode)),
+                lastAttemptAt = null, nextEligibleAt = null, providerSeriesKey = "v3-target-series", navigationSeason = 2,
+            )
+        }
+        val asked = mutableMapOf<String, Instant>()
+        val hints = com.axiel7.anihyou.release.data.extension.ExtensionTargetSelectionHints { wanted ->
+            asked.filterKeys { it in wanted }
+        }
+        val source = AniWorldExtensionTargetSource(PollStore(candidates), Clock.fixed(now, ZoneOffset.UTC))
+        val first = source.targets(hints).mapNotNull { it.target.installment.number }
+        assertEquals(listOf("1", "2", "3", "4"), first.sorted())
+        first.forEach { asked[keys.getValue(it.toInt())] = now.minusSeconds(60) }
+        val second = source.targets(hints).mapNotNull { it.target.installment.number }
+        assertTrue("the two that waited come now: $second", second.containsAll(listOf("5", "6")))
+    }
+
+    /** A user who wants only SUB does not lose places of the four to DUB targets that would be dropped afterwards. */
+    @Test
+    fun targetsOfUnwantedTracksDoNotTakeAPlace() = runBlocking {
+        val candidates = (1..4).flatMap { episode ->
+            listOf(LanguageTrack.DE_DUB, LanguageTrack.DE_SUB).map { track ->
+                val key = CanonicalReleaseIdentity.from(evidence.copy(
+                    installment = Installment.Episode(episode), languageTrack = track,
+                ))!!.key
+                DirectTargetCandidate(
+                    canonicalUrl = "mapped-coordinate-$episode", exactTargetKey = key,
+                    tracks = setOf(track.name), priority = 1, firstEligibleAt = now.minusSeconds(60),
+                    lastAttemptAt = null, nextEligibleAt = null, providerSeriesKey = "v3-target-series", navigationSeason = 2,
+                )
+            }
+        }
+        val targets = AniWorldExtensionTargetSource(PollStore(candidates), Clock.fixed(now, ZoneOffset.UTC))
+            .targets(com.axiel7.anihyou.release.data.extension.ExtensionTargetSelectionHints(tracks = setOf("DE_SUB")))
+        assertEquals(listOf("1", "2", "3", "4"), targets.mapNotNull { it.target.installment.number }.sorted())
+        assertTrue(targets.all { it.target.track.name == "DE_SUB" })
+    }
+
     private class PollStore(private val candidates: List<DirectTargetCandidate>) : AniWorldShadowPollStore {
         constructor(candidate: DirectTargetCandidate) : this(listOf(candidate))
         override suspend fun eligibleDirectTargets(now: Instant): List<DirectTargetCandidate> = error("legacy route path must not run")

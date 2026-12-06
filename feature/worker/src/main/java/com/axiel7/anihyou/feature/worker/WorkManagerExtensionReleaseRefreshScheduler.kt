@@ -80,10 +80,24 @@ class WorkManagerExtensionReleaseRefreshScheduler(
 
     override fun scheduleForeground() = enqueue(AUTO, ExtensionRefreshTrigger.FOREGROUND, ExistingWorkPolicy.KEEP)
 
-    override fun scheduleNow() = enqueue(MANUAL, ExtensionRefreshTrigger.MANUAL, ExistingWorkPolicy.KEEP)
+    override fun scheduleNow() = enqueueUserRequest(MANUAL, ExtensionRefreshTrigger.MANUAL)
 
     override fun schedulePostponements() =
-        enqueue("extension-release-refresh-postponements", ExtensionRefreshTrigger.MANUAL_POSTPONEMENTS, ExistingWorkPolicy.KEEP)
+        enqueueUserRequest(POSTPONEMENTS, ExtensionRefreshTrigger.MANUAL_POSTPONEMENTS)
+
+    /**
+     * A tap of the user. A run of it that is working right now keeps going (cancelling it would throw its answers away),
+     * but one that only waits (for the network, or for its retry after a failure, which grows to hours) is replaced:
+     * with KEEP alone every later tap was swallowed by that waiting work and nothing was asked.
+     */
+    private fun enqueueUserRequest(name: String, trigger: ExtensionRefreshTrigger) {
+        scope.launch {
+            val running = runCatching {
+                manager.getWorkInfosForUniqueWorkFlow(name).first().any { it.state == WorkInfo.State.RUNNING }
+            }.getOrDefault(false)
+            enqueue(name, trigger, if (running) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE)
+        }
+    }
 
     override fun scheduleDeferred(trigger: ExtensionRefreshTrigger, notBefore: Instant, chain: Int) {
         val now = clock.instant()
@@ -169,6 +183,7 @@ class WorkManagerExtensionReleaseRefreshScheduler(
         const val SLOT = "$TAG-slot"
         const val AUTO = "$TAG-auto"
         const val MANUAL = "$TAG-manual"
+        const val POSTPONEMENTS = "extension-release-refresh-postponements"
         const val DEFERRED = "$TAG-deferred"
         const val CATCH_UP = "$TAG-catch-up"
         const val DUE_RELEASE = "$TAG-due-release"

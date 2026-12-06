@@ -85,14 +85,20 @@ class SingleSourceShadowRefreshCoordinator(
         val effectiveTracks = snapshot.preferencesFor(selected).enabledTracks.intersect(
             ObservationTrack.entries.filter { it != ObservationTrack.UNKNOWN }.map { it.name }.toSet())
         // Historical mapping adapters are explicitly bound to their provider, never reused for another source.
+        val sourceKey = ExtensionFreshnessKeys.source(selected)
+        val provider = pinned.providerId.value
+        // The tracks are applied while the few places of a run are chosen, not afterwards, and the places rotate by
+        // when each target was last asked.
+        val hints = ExtensionTargetSelectionHints(tracks = effectiveTracks) { keys ->
+            val asked = freshness.lastSuccesses(sourceKey, provider, keys.map(ExtensionFreshnessKeys::targetAsked))
+            keys.mapNotNull { key -> asked[ExtensionFreshnessKeys.targetAsked(key)]?.let { key to it } }.toMap()
+        }
         val targets = ExtensionTargetSource {
-            if (selected.providerId == "aniworld") targetSource.targets().filter { it.target.track.name in effectiveTracks }
+            if (selected.providerId == "aniworld") targetSource.targets(hints).filter { it.target.track.name in effectiveTracks }
             else emptyList()
         }
         // Trigger scope and soft freshness, decided before any request: only the due roles are asked, and
         // roles that were not asked are neither refreshed nor judged absent.
-        val sourceKey = ExtensionFreshnessKeys.source(selected)
-        val provider = pinned.providerId.value
         var runRoles: Set<SourceRole> = pinned.grantedRoles
         var runTargets: ExtensionTargetSource = targets
         var dueDirect: Set<String> = emptySet()
@@ -143,6 +149,9 @@ class SingleSourceShadowRefreshCoordinator(
                     dueDirect = decision.targetKeys
                     runTargets = ExtensionTargetSource { candidates.filter { it.canonicalKey in decision.targetKeys } }
                     markAutomaticAttempt = decision.countsAsAutomaticAttempt
+                    // Asked now, whatever the answer: the next run gives the places to the targets that waited longest.
+                    if (decision.targetKeys.isNotEmpty()) freshness.markFresh(sourceKey, provider,
+                        decision.targetKeys.map(ExtensionFreshnessKeys::targetAsked), now)
                 }
             }
         }

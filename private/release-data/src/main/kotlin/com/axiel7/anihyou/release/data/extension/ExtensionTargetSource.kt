@@ -8,6 +8,22 @@ data class ExtensionAcquisitionTarget(
     val canonicalKey: String,
 )
 
+/**
+ * What the caller knows that the selection of the few exact targets of one run needs: the tracks the user wants (a target
+ * of another track would take a place and then be dropped) and when each exact target was last asked, so the places
+ * rotate through every open target instead of going to the same oldest ones again and again.
+ */
+class ExtensionTargetSelectionHints(
+    /** The track names a target may have; null allows every track. */
+    val tracks: Set<String>? = null,
+    /** When each canonical key was last asked; a key that is missing was never asked. */
+    val lastAsked: suspend (Collection<String>) -> Map<String, java.time.Instant> = { emptyMap() },
+)
+
 fun interface ExtensionTargetSource {
     suspend fun targets(): List<ExtensionAcquisitionTarget>
+
+    /** The targets of one run, chosen with [hints]; a source that cannot use them returns its plain [targets]. */
+    suspend fun targets(hints: ExtensionTargetSelectionHints): List<ExtensionAcquisitionTarget> =
+        targets().filter { hints.tracks == null || it.target.track.name in hints.tracks }
 }

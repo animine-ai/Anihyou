@@ -20,6 +20,8 @@ internal object ExtensionFreshnessKeys {
     const val AUTOMATIC_ATTEMPT = "AUTOMATIC_ATTEMPT"
     fun role(role: com.axiel7.anihyou.release.core.extension.SourceRole) = "ROLE:${role.name}"
     fun target(canonicalKey: String) = "TARGET:$canonicalKey"
+    /** When an exact target was last asked, answered or not: the rotation of the few places of one run. */
+    fun targetAsked(canonicalKey: String) = "TARGET_ASKED:$canonicalKey"
     fun of(resource: com.axiel7.anihyou.release.core.sync.ExtensionFreshResource): String = when (resource) {
         is com.axiel7.anihyou.release.core.sync.ExtensionFreshResource.Role -> role(resource.role)
         is com.axiel7.anihyou.release.core.sync.ExtensionFreshResource.DirectTarget -> target(resource.canonicalKey)
