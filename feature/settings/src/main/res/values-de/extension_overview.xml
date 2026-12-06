@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="extension_overview_title">Übersicht</string>
+    <string name="extension_overview_active_source">Aktive Datenquelle</string>
+    <string name="extension_overview_no_active">Keine ausgewählt. Wähle eine unter Datenquelle &amp; Präferenzen.</string>
+    <plurals name="extension_overview_updates">
+        <item quantity="one">%d Update verfügbar</item>
+        <item quantity="other">%d Updates verfügbar</item>
+    </plurals>
+    <plurals name="extension_overview_attention">
+        <item quantity="one">%d Erweiterung braucht Aufmerksamkeit</item>
+        <item quantity="other">%d Erweiterungen brauchen Aufmerksamkeit</item>
+    </plurals>
+    <string name="extension_overview_all_current">Alle Erweiterungen sind aktuell</string>
+    <string name="extension_overview_checked">Quellen geprüft %1$s</string>
+    <string name="extension_overview_never_checked">Quellen noch nicht geprüft. Zum Prüfen nach unten ziehen.</string>
+    <string name="extension_update_all">Alle aktualisieren</string>
+    <string name="extension_manage_active_badge">Aktiv</string>
+    <string name="extension_sources_repositories">Quellen</string>
+</resources>

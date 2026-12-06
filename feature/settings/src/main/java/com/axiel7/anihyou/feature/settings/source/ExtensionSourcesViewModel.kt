@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -44,6 +45,10 @@ data class ExtensionSourcesUiState(
     val busySourceIds: Set<String> = emptySet(),
     val diagnostics: Map<ExtensionSelectionKey, Map<String, String>> = emptyMap(),
     val statistics: Map<ExtensionSelectionKey, com.axiel7.anihyou.release.core.source.ExtensionUserStatistics> = emptyMap(),
+    /** Pull-to-refresh of the management page: every enabled repository is being asked again. */
+    val refreshingSources: Boolean = false,
+    /** Pull-to-refresh of the data source pages: the release run asked for is not answered yet. */
+    val refreshingReleases: Boolean = false,
 )
 
 interface ExtensionSourcesEvent {
@@ -71,6 +76,10 @@ interface ExtensionSourcesEvent {
     fun refreshDiagnostics() {}
     /** Asks the extension source for the release data right now, past the automatic hourly window. */
     fun refreshReleasesNow() {}
+    /** Asks every enabled repository for its current metadata at once. */
+    fun refreshAllSources() {}
+    /** Installs every update that is offered and allowed, one repository after the other. */
+    fun updateAll() {}
     fun clearActionFailure()
 }
 
@@ -317,7 +326,56 @@ class ExtensionSourcesViewModel(
 
     override fun refreshReleasesNow() {
         AppLog.i("ui") { "user: refresh releases now (scheduler present=${releaseRefreshScheduler != null})" }
-        releaseRefreshScheduler?.scheduleNow()
+        val scheduler = releaseRefreshScheduler ?: return
+        if (_uiState.value.refreshingReleases) return
+        val active = _uiState.value.productPolicy.activeReleaseSource
+        val before = active?.let { _uiState.value.statistics[it]?.lastUpdatedAt }
+        scheduler.scheduleNow()
+        // Without numbers to watch (no statistics, no active source) there is no answer to wait for.
+        if (statisticsRepository == null || _uiState.value.productPolicy.activeReleaseSource == null) return
+        _uiState.update { it.copy(refreshingReleases = true) }
+        viewModelScope.launch {
+            // The run is background work: the indicator ends with its new numbers, or after a bounded wait.
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(RELEASES_REFRESH_WAIT_MILLIS) {
+                    // A completed run stamps the active source's statistics with a new time.
+                    uiState.first { state -> state.statistics[active]?.lastUpdatedAt.let { it != null && it != before } }
+                }
+            } finally {
+                _uiState.update { it.copy(refreshingReleases = false) }
+            }
+        }
+    }
+
+    override fun refreshAllSources() {
+        if (_uiState.value.refreshingSources || !_uiState.value.trustAvailable) return
+        val ids = _uiState.value.sources.filter { it.enabled }.map { it.id }.filter(::claim)
+        AppLog.i("ui") { "user: refresh all sources (${ids.size})" }
+        if (ids.isEmpty()) return
+        _uiState.update { it.copy(refreshingSources = true) }
+        viewModelScope.launch {
+            try {
+                // The repositories are independent: asking them side by side ends with the slowest one, not their sum.
+                kotlinx.coroutines.coroutineScope {
+                    ids.forEach { id -> launch { runClaimed(id) { repository.refresh(id) } } }
+                }
+            } finally {
+                _uiState.update { it.copy(refreshingSources = false) }
+            }
+        }
+    }
+
+    override fun updateAll() {
+        val state = _uiState.value
+        if (!state.trustAvailable) return
+        val bySource = state.sources.filter { it.enabled }.associate { source ->
+            source.id to source.extensions.filter { it.updateAvailable && it.activationAllowed }.map { it.extensionId }
+        }.filterValues { it.isNotEmpty() }
+        AppLog.i("ui") { "user: update all (${bySource.values.sumOf { it.size }} extensions)" }
+        bySource.forEach { (sourceId, extensions) ->
+            // One repository's packages one after the other: the source holds one operation at a time.
+            performSourceAction(sourceId) { extensions.forEach { repository.activate(sourceId, it) } }
+        }
     }
 
     override fun refreshDiagnostics() = performAction {
@@ -347,32 +405,36 @@ class ExtensionSourcesViewModel(
 
     /** Claim the source before launching so sibling extension taps cannot race the coroutine. */
     private fun performSourceAction(sourceId: String, action: suspend () -> Unit) {
-        val claimed = synchronized(sourceActionLock) {
-            val current = _uiState.value
-            val sourceOperationActive = current.sources.any { source ->
-                source.id == sourceId && source.extensions.any { it.updateState.isInFlight() }
-            }
-            if (sourceId in current.busySourceIds || sourceOperationActive) {
-                false
-            } else {
-                _uiState.update { it.copy(busySourceIds = it.busySourceIds + sourceId) }
-                true
-            }
-        }
-        if (!claimed) return
+        if (!claim(sourceId)) return
+        viewModelScope.launch { runClaimed(sourceId, action) }
+    }
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(actionFailed = false) }
-            try {
-                action()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiState.update { it.copy(actionFailed = true) }
-            } finally {
-                synchronized(sourceActionLock) {
-                    _uiState.update { it.copy(busySourceIds = it.busySourceIds - sourceId) }
-                }
+    /** Marks the source busy unless an action of it already runs; true when this caller owns it now. */
+    private fun claim(sourceId: String): Boolean = synchronized(sourceActionLock) {
+        val current = _uiState.value
+        val sourceOperationActive = current.sources.any { source ->
+            source.id == sourceId && source.extensions.any { it.updateState.isInFlight() }
+        }
+        if (sourceId in current.busySourceIds || sourceOperationActive) {
+            false
+        } else {
+            _uiState.update { it.copy(busySourceIds = it.busySourceIds + sourceId) }
+            true
+        }
+    }
+
+    /** Runs the action of a claimed source and always releases the claim. */
+    private suspend fun runClaimed(sourceId: String, action: suspend () -> Unit) {
+        _uiState.update { it.copy(actionFailed = false) }
+        try {
+            action()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _uiState.update { it.copy(actionFailed = true) }
+        } finally {
+            synchronized(sourceActionLock) {
+                _uiState.update { it.copy(busySourceIds = it.busySourceIds - sourceId) }
             }
         }
     }
@@ -408,3 +470,5 @@ class ExtensionSourcesViewModel(
         else -> false
     }
 }
+
+private const val RELEASES_REFRESH_WAIT_MILLIS = 30_000L

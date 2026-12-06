@@ -41,6 +41,9 @@ import com.axiel7.anihyou.core.ui.composables.common.SearchPillField
 import com.axiel7.anihyou.release.core.matching.SearchTitleFolding
 import com.axiel7.anihyou.core.resources.R as CoreR
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.pluralStringResource
+import com.axiel7.anihyou.release.core.source.usableExtension
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,14 +88,37 @@ fun ExtensionSourcesSettingsSection(
         if (uiState.trustPrompt != null || uiState.addResult is AddExtensionSourceResult.Added ||
             uiState.addResult is AddExtensionSourceResult.Duplicate) showAdd = false
     }
-    val entries = uiState.sources.flatMap { source -> source.extensions.map { extension -> source to extension } }
-        .filter { (source, extension) -> SearchTitleFolding.matches(query, extension.displayName, extension.extensionId,
-            extension.version, repositoryHost(source.url), extension.supportedTracks.joinToString(" ")) }
-    val active = entries.filter { it.second.installedDigest != null }
-    val available = entries.filter { it.second.installedDigest == null }
+    val activeKey = uiState.productPolicy.activeReleaseSource
+    val all = uiState.sources.flatMap { source -> source.extensions.map { extension -> source to extension } }
+    val entries = all.filter { (source, extension) -> SearchTitleFolding.matches(query, extension.displayName, extension.extensionId,
+        extension.version, repositoryHost(source.url), extension.supportedTracks.joinToString(" ")) }
+    // The active source first, then what needs a tap (an update, a failure), then by name: the list reads top down.
+    val active = entries.filter { it.second.installedDigest != null }.sortedWith(
+        compareBy<Pair<ExtensionSource, SourceExtension>>(
+            { (source, extension) -> source.selectionKey(extension) != activeKey },
+            { (_, extension) -> !extension.needsAttention() },
+            { (_, extension) -> extension.displayName.lowercase() },
+        ),
+    )
+    val available = entries.filter { it.second.installedDigest == null }.sortedBy { it.second.displayName.lowercase() }
     if (pinnedQuery == null) ExtensionSearchField(ownQuery) { ownQuery = it }
+    if (uiState.actionFailed) ActionFailedBanner(event::clearActionFailure)
+    if (query.isBlank() && all.any { it.second.installedDigest != null }) ExtensionOverviewCard(uiState, event)
+    if (active.isNotEmpty()) {
+        PreferencesTitle(stringResource(R.string.extension_manage_active_title))
+        ExtensionCards(active, uiState, event, activeKey)
+    }
+    if (available.isNotEmpty()) {
+        PreferencesTitle(stringResource(R.string.extension_manage_available_title))
+        ExtensionCards(available, uiState, event, activeKey)
+    }
+    if (query.isNotBlank() && entries.isEmpty()) Text(stringResource(R.string.extension_manage_no_results, query.trim()),
+        modifier = Modifier.padding(24.dp).testTag("extensions-no-results"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // The repositories come last: they are set up once, the extensions above are what is used.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { PreferencesTitle(stringResource(R.string.extension_sources_title)) }
+        Column(Modifier.weight(1f)) {
+            PreferencesTitle(stringResource(if (all.isEmpty()) R.string.extension_sources_title else R.string.extension_sources_repositories))
+        }
         IconButton(onClick = { showAdd = true }, enabled = uiState.trustAvailable && !uiState.isAdding,
             modifier = Modifier.padding(top = 16.dp, end = 16.dp).testTag("extension-source-add-open")) {
             Icon(painterResource(CoreR.drawable.add_24), contentDescription = stringResource(R.string.extension_sources_add))
@@ -104,19 +130,6 @@ fun ExtensionSourcesSettingsSection(
         ExtensionSourceCard(source, uiState.busySourceIds, uiState.trustAvailable, event,
             shape = preferenceShape(index, uiState.sources.size))
     }
-    if (uiState.actionFailed) TextButton(onClick = event::clearActionFailure, modifier = Modifier.padding(horizontal = 8.dp)) {
-        Text(stringResource(R.string.extension_sources_action_failed))
-    }
-    if (active.isNotEmpty()) {
-        PreferencesTitle(stringResource(R.string.extension_manage_active_title))
-        ExtensionCards(active, uiState, event)
-    }
-    if (available.isNotEmpty()) {
-        PreferencesTitle(stringResource(R.string.extension_manage_available_title))
-        ExtensionCards(available, uiState, event)
-    }
-    if (query.isNotBlank() && entries.isEmpty()) Text(stringResource(R.string.extension_manage_no_results, query.trim()),
-        modifier = Modifier.padding(24.dp).testTag("extensions-no-results"), color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(16.dp))
     if (showAdd) AlertDialog(onDismissRequest = { if (!uiState.isAdding) showAdd = false },
         modifier = Modifier.testTag("extension-source-add-dialog"),
@@ -133,6 +146,95 @@ fun ExtensionSourcesSettingsSection(
         onConfirm = event::confirmTrust, onCancel = event::cancelTrust) }
 }
 
+/** A failed action as a quiet error card that a tap dismisses, instead of a loose text button. */
+@Composable
+private fun ActionFailedBanner(onDismiss: () -> Unit) {
+    Surface(
+        onClick = onDismiss,
+        shape = singleShape,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("extension-action-failed"),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(CoreR.drawable.error_24), contentDescription = null)
+            Text(stringResource(R.string.extension_sources_action_failed), style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * The state of the whole extension area at a glance: which source feeds the calendar, what waits for an update or a
+ * look, when the repositories were asked last, and one button for every update.
+ */
+@Composable
+private fun ExtensionOverviewCard(uiState: ExtensionSourcesUiState, event: ExtensionSourcesEvent) {
+    val activeKey = uiState.productPolicy.activeReleaseSource
+    val activeExtension = activeKey?.let { key -> uiState.sources.usableExtension(key) }
+    val extensions = uiState.sources.filter { it.enabled }.flatMap { it.extensions }
+    val updates = extensions.count { it.updateAvailable && it.activationAllowed }
+    val attention = extensions.count { it.installedDigest != null && it.needsAttention() && !it.updateAvailable }
+    val busy = uiState.hasSourceOperationInFlight()
+    val checkedAt = uiState.sources.mapNotNull { it.lastAttemptAt }.maxOrNull()
+    val now by produceState(java.time.Instant.now()) {
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            value = java.time.Instant.now()
+        }
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("extension-overview"),
+        shape = singleShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.extension_overview_active_source), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer)
+            if (activeExtension != null) Text(
+                listOfNotNull(activeExtension.displayName, activeExtension.installedVersion).joinToString(" · "),
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.testTag("extension-overview-active"),
+            ) else Text(stringResource(R.string.extension_overview_no_active), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("extension-overview-active"))
+            Text(
+                text = when {
+                    updates > 0 -> pluralStringResource(R.plurals.extension_overview_updates, updates, updates)
+                    attention > 0 -> pluralStringResource(R.plurals.extension_overview_attention, attention, attention)
+                    else -> stringResource(R.string.extension_overview_all_current)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (updates > 0 || attention > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                text = checkedAt?.let { at ->
+                    stringResource(R.string.extension_overview_checked,
+                        if (java.time.Duration.between(at, now) < java.time.Duration.ofMinutes(1))
+                            android.text.format.DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), now.toEpochMilli(),
+                                android.text.format.DateUtils.SECOND_IN_MILLIS).toString()
+                        else android.text.format.DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), now.toEpochMilli(),
+                            android.text.format.DateUtils.MINUTE_IN_MILLIS).toString())
+                } ?: stringResource(R.string.extension_overview_never_checked),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            if (updates > 0 && uiState.trustAvailable) FilledTonalButton(
+                onClick = event::updateAll,
+                enabled = !busy,
+                modifier = Modifier.padding(top = 4.dp).testTag("extension-update-all"),
+            ) {
+                Icon(painterResource(CoreR.drawable.refresh_24), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.extension_update_all))
+            }
+        }
+    }
+}
+
+/** Something the user should look at: an update, a failed update, a withdrawn or unusable package. */
+internal fun SourceExtension.needsAttention(): Boolean =
+    updateAvailable || revoked || lastUpdateFailure != null || (installedDigest != null && !installedUsable)
+
 /** The extension search: one pill, always at the same place whatever the sources below it do. */
 @Composable
 fun ExtensionSearchField(query: String, onQueryChange: (String) -> Unit) {
@@ -147,6 +249,7 @@ private fun ExtensionCards(
     entries: List<Pair<ExtensionSource, SourceExtension>>,
     uiState: ExtensionSourcesUiState,
     event: ExtensionSourcesEvent,
+    activeKey: ExtensionSelectionKey?,
 ) {
     Column(
         modifier = Modifier
@@ -168,6 +271,7 @@ private fun ExtensionCards(
                         sourceBusy = sourceBusy,
                         diagnostics = source.selectionKey(extension)?.let { uiState.diagnostics[it] }.orEmpty(),
                         event = event,
+                        isActiveSource = activeKey != null && source.selectionKey(extension) == activeKey,
                     )
                 }
             }
@@ -315,6 +419,7 @@ private fun SourceExtensionInfo(
     sourceBusy: Boolean,
     diagnostics: Map<String, String>,
     event: ExtensionSourcesEvent,
+    isActiveSource: Boolean = false,
 ) {
     var dialog by remember(source.id, extension.extensionId) { mutableStateOf<ExtensionManageDialog?>(null) }
     // A confirmation belongs to this exact lifecycle snapshot. Any replacement or trust
@@ -323,7 +428,6 @@ private fun SourceExtensionInfo(
         extension.installedDigest, extension.rollbackTarget) { mutableStateOf<RollbackRequest?>(null) }
     val actionBusy = sourceBusy || extension.updateState.isInFlight()
     val updateStateLabel = stringResource(extensionUpdateStateLabel(extension.updateState))
-    val updateStatusText = stringResource(R.string.extension_manage_status, updateStateLabel)
     val installedStatusLabel = stringResource(installedPackageStatusLabel(extension))
     val unavailableLabel = stringResource(R.string.extension_manage_unavailable)
     val lastUpdateFailure = extension.lastUpdateFailure
@@ -347,15 +451,20 @@ private fun SourceExtensionInfo(
             modifier = Modifier.size(40.dp).clearAndSetSemantics { }) {
             Box(contentAlignment = Alignment.Center) { Text(extension.displayName.take(1).uppercase(), style = MaterialTheme.typography.titleMedium) }
         }
-        Column(Modifier.weight(1f)) {
-            Text(extension.displayName, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(extension.displayName, style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (isActiveSource) StatePill(stringResource(R.string.extension_manage_active_badge),
+                    MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary,
+                    Modifier.testTag("extension-active-badge-${extension.extensionId}"))
+            }
             Text(listOfNotNull(extension.installedVersion ?: extension.latestAvailableVersion,
                 extensionTrackLabel(extension.supportedTracks)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(updateStatusText, style = MaterialTheme.typography.bodySmall,
-                color = if (extension.revoked || !extension.installedUsable && extension.installedDigest != null)
-                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("extension-update-state-${extension.extensionId}").semantics {
+            val (pillContainer, pillContent) = updateStatePillColors(extension, actionBusy)
+            StatePill(updateStateLabel, pillContainer, pillContent,
+                Modifier.padding(top = 2.dp).testTag("extension-update-state-${extension.extensionId}").semantics {
                     liveRegion = LiveRegionMode.Polite; stateDescription = updateStateLabel
                 })
             if (extension.revoked) Text(stringResource(R.string.extension_manage_state_revoked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -366,7 +475,7 @@ private fun SourceExtensionInfo(
                 modifier = Modifier.testTag("extension-update-failure-${extension.extensionId}"))
         }
         if (actionBusy) CircularProgressIndicator(Modifier.size(24.dp).testTag("extension-progress-${extension.extensionId}"), strokeWidth = 2.dp)
-        else if (primaryAction != null) IconButton(onClick = { event.activate(source.id, extension.extensionId) },
+        else if (primaryAction != null) FilledTonalIconButton(onClick = { event.activate(source.id, extension.extensionId) },
             modifier = Modifier.testTag("extension-action-${extension.extensionId}")) {
             Icon(painterResource(if (primaryAction == ExtensionPrimaryAction.INSTALL) CoreR.drawable.arrow_downward_24 else CoreR.drawable.refresh_24),
                 contentDescription = stringResource(if (primaryAction == ExtensionPrimaryAction.INSTALL) R.string.extension_install else R.string.extension_manage_update))
@@ -466,6 +575,26 @@ private fun SourceExtensionInfo(
     }
 }
 
+/** A short state as a small colored pill. */
+@Composable
+private fun StatePill(text: String, container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(8.dp), color = container, contentColor = content, modifier = modifier) {
+        Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+@Composable
+private fun updateStatePillColors(extension: SourceExtension, busy: Boolean) = when {
+    extension.revoked || extension.lastUpdateFailure != null ||
+        (extension.installedDigest != null && !extension.installedUsable) ->
+        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+    busy -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    extension.updateAvailable -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+    else -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+}
+
 private enum class ExtensionPrimaryAction { INSTALL, UPDATE }
 private enum class ExtensionManageDialog { CAPABILITIES, REMOVE_EXTENSION }
 
@@ -478,547 +607,3 @@ private data class RollbackRequest(
     val target: com.axiel7.anihyou.release.core.source.ExtensionRollbackTarget,
     val reason: Int?,
 )
-
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ExtensionCapabilityDialog(extension: SourceExtension, repositoryTrust: String?, busy: Boolean,
-    onRemove: () -> Unit, onRollback: () -> Unit, onDismiss: () -> Unit) {
-    val releaseCapabilities = extension.capabilities.filter { it in setOf("CALENDAR", "RECENT", "DIRECT", "POSTPONEMENT") }
-    val navigationCapabilities = extension.capabilities.filter { it in setOf("OVERVIEW_NAVIGATION", "EPISODE_NAVIGATION") }
-    val otherCapabilities = extension.capabilities.filterNot { it in releaseCapabilities || it in navigationCapabilities }
-    var technical by rememberSaveable { mutableStateOf(false) }
-    val statusColor = if (extension.revoked || !extension.installedUsable && extension.installedDigest != null)
-        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(52.dp).clearAndSetSemantics { }) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(extension.displayName.take(1).uppercase(), style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-                Column {
-                    Text(extension.displayName, style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        listOfNotNull(extension.installedVersion ?: extension.latestAvailableVersion,
-                            if (extension.installedDigest != null) stringResource(installedPackageStatusLabel(extension)) else null)
-                            .joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium, color = statusColor,
-                    )
-                }
-            }
-        },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.extension_manage_installed_version, extension.installedVersion ?: stringResource(R.string.extension_manage_not_installed)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.testTag("extension-installed-version-${extension.extensionId}"))
-                        Text(stringResource(R.string.extension_manage_latest_authenticated_version, extension.latestAvailableVersion ?: stringResource(R.string.extension_manage_unavailable)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.testTag("extension-latest-version-${extension.extensionId}"))
-                        Text(stringResource(R.string.extension_manage_package_trust, stringResource(installedPackageStatusLabel(extension))),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.testTag("extension-installed-status-${extension.extensionId}"))
-                    }
-                }
-                if (extension.installedDigest != null || extension.rollbackTarget != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (extension.rollbackTarget != null) OutlinedButton(onClick = onRollback, enabled = !busy,
-                            modifier = Modifier.testTag("extension-rollback-${extension.extensionId}")) {
-                            Text(stringResource(R.string.extension_manage_previous_good))
-                        }
-                        if (extension.installedDigest != null) OutlinedButton(onClick = onRemove, enabled = !busy,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.testTag("extension-remove-${extension.extensionId}")) {
-                            Icon(painterResource(CoreR.drawable.delete_24), contentDescription = null,
-                                modifier = Modifier.padding(end = 8.dp).size(18.dp))
-                            Text(stringResource(R.string.extension_remove))
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.extension_manage_release_capabilities), style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                    CapabilityChips(releaseCapabilities)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.extension_manage_navigation_capabilities), style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                    CapabilityChips(navigationCapabilities)
-                    Text(stringResource(R.string.extension_manage_authority_separation),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (otherCapabilities.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.extension_manage_other_capabilities), style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                    CapabilityChips(otherCapabilities)
-                }
-                // Identity and package facts a user rarely needs: folded away until asked for.
-                Column {
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { technical = !technical }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.extension_manage_technical_title), style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                        Icon(painterResource(if (technical) CoreR.drawable.expand_less_24 else CoreR.drawable.expand_more_24),
-                            contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (technical) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.extension_manage_signed_id, extension.extensionId),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        extension.installedDigest?.let { installed ->
-                            Text(stringResource(R.string.extension_manage_package_summary, extension.packageGeneration, installed.take(12)),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        repositoryTrust?.let { trust ->
-                            Text(stringResource(R.string.extension_manage_authenticated_trust, trust),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("extension-details-close-${extension.extensionId}")) {
-                Text(stringResource(R.string.extension_manage_close))
-            }
-        },
-    )
-}
-
-/** The capabilities of an extension as quiet chips with readable names; an unknown one keeps its code. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun CapabilityChips(capabilities: List<String>) {
-    if (capabilities.isEmpty()) {
-        Text(stringResource(R.string.extension_manage_none), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        capabilities.forEach { capability ->
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(capabilityLabel(capability), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun capabilityLabel(capability: String): String = when (capability) {
-    "CALENDAR" -> stringResource(R.string.extension_capability_calendar)
-    "RECENT" -> stringResource(R.string.extension_capability_recent)
-    "DIRECT" -> stringResource(R.string.extension_capability_direct)
-    "POSTPONEMENT" -> stringResource(R.string.extension_capability_postponement)
-    "OVERVIEW_NAVIGATION" -> stringResource(R.string.extension_capability_overview)
-    "EPISODE_NAVIGATION" -> stringResource(R.string.extension_capability_episodes)
-    else -> capability
-}
-
-
-internal fun ExtensionUpdateState.isInFlight(): Boolean = when (this) {
-    ExtensionUpdateState.CHECKING,
-    ExtensionUpdateState.DOWNLOADING,
-    ExtensionUpdateState.VERIFYING,
-    ExtensionUpdateState.STAGING,
-    ExtensionUpdateState.ACTIVATING,
-    ExtensionUpdateState.ROLLING_BACK -> true
-    else -> false
-}
-
-internal fun extensionUpdateStateLabel(state: ExtensionUpdateState): Int = when (state) {
-    ExtensionUpdateState.NOT_INSTALLED -> R.string.extension_manage_state_not_installed
-    ExtensionUpdateState.INSTALLED_CURRENT -> R.string.extension_manage_state_current
-    ExtensionUpdateState.UPDATE_AVAILABLE -> R.string.extension_manage_state_update_available
-    ExtensionUpdateState.CHECKING -> R.string.extension_manage_state_checking
-    ExtensionUpdateState.DOWNLOADING -> R.string.extension_manage_state_downloading
-    ExtensionUpdateState.VERIFYING -> R.string.extension_manage_state_verifying
-    ExtensionUpdateState.STAGING -> R.string.extension_manage_state_staging
-    ExtensionUpdateState.ACTIVATING -> R.string.extension_manage_state_activating
-    ExtensionUpdateState.UPDATED -> R.string.extension_manage_state_updated
-    ExtensionUpdateState.UPDATE_FAILED -> R.string.extension_manage_state_update_failed
-    ExtensionUpdateState.ROLLBACK_AVAILABLE -> R.string.extension_manage_state_previous_good_available
-    ExtensionUpdateState.ROLLING_BACK -> R.string.extension_manage_state_rolling_back
-    ExtensionUpdateState.ROLLED_BACK -> R.string.extension_manage_state_rolled_back
-    ExtensionUpdateState.REVOKED -> R.string.extension_manage_state_revoked
-    ExtensionUpdateState.QUARANTINED -> R.string.extension_manage_state_quarantined
-    ExtensionUpdateState.UNUSABLE -> R.string.extension_manage_state_unusable
-    ExtensionUpdateState.TRUST_UNAVAILABLE -> R.string.extension_manage_state_trust_unavailable
-}
-
-internal fun installedPackageStatusLabel(extension: SourceExtension): Int =
-    when (extension.installedStatus) {
-        com.axiel7.anihyou.release.core.source.InstalledPackageStatus.NOT_INSTALLED -> R.string.extension_manage_trust_not_installed
-        com.axiel7.anihyou.release.core.source.InstalledPackageStatus.USABLE -> R.string.extension_manage_trust_usable
-        com.axiel7.anihyou.release.core.source.InstalledPackageStatus.REVOKED -> R.string.extension_manage_trust_revoked
-        com.axiel7.anihyou.release.core.source.InstalledPackageStatus.QUARANTINED -> R.string.extension_manage_trust_quarantined
-        com.axiel7.anihyou.release.core.source.InstalledPackageStatus.UNUSABLE -> R.string.extension_manage_trust_unusable
-        com.axiel7.anihyou.release.core.source.InstalledPackageStatus.TRUST_UNAVAILABLE -> R.string.extension_manage_trust_unavailable
-    }
-
-internal fun updateFailureLabel(failure: ExtensionUpdateFailure): Int = when (failure) {
-    ExtensionUpdateFailure.NETWORK -> R.string.extension_manage_failure_network
-    ExtensionUpdateFailure.TRUST -> R.string.extension_manage_failure_trust
-    ExtensionUpdateFailure.METADATA -> R.string.extension_manage_failure_metadata
-    ExtensionUpdateFailure.SIGNATURE_OR_BINDING -> R.string.extension_manage_failure_signature
-    ExtensionUpdateFailure.DIGEST -> R.string.extension_manage_failure_digest
-    ExtensionUpdateFailure.RUNTIME -> R.string.extension_manage_failure_runtime
-    ExtensionUpdateFailure.SMOKE -> R.string.extension_manage_failure_smoke
-    ExtensionUpdateFailure.ACTIVATION -> R.string.extension_manage_failure_activation
-    ExtensionUpdateFailure.STORAGE -> R.string.extension_manage_failure_storage
-    ExtensionUpdateFailure.CANCELLED -> R.string.extension_manage_failure_cancelled
-    ExtensionUpdateFailure.INTERRUPTED -> R.string.extension_manage_failure_interrupted
-}
-
-private fun repositoryHost(url: String): String? = try {
-    java.net.URI(url).host?.takeIf { it.isNotBlank() }
-} catch (_: Exception) {
-    null
-}
-
-@Composable
-private fun extensionTrackLabel(tracks: Set<String>): String? = when (tracks) {
-    setOf("DE_SUB", "DE_DUB") -> stringResource(R.string.extension_manage_tracks_german)
-    setOf("DE_SUB") -> stringResource(R.string.extension_manage_tracks_german_sub)
-    setOf("DE_DUB") -> stringResource(R.string.extension_manage_tracks_german_dub)
-    else -> tracks.filter { it != "UNKNOWN" }.sorted().joinToString(" / ").takeIf { it.isNotBlank() }
-}
-
-@Composable
-internal fun ExtensionTrackPreferences(
-    key: ExtensionSelectionKey,
-    extension: SourceExtension,
-    preferences: ExtensionPreferences,
-    enabled: Boolean,
-    canShowInProviderField: Boolean,
-    event: ExtensionSourcesEvent,
-    heading: String? = null,
-) {
-    val tracksByKind = extension.supportedTracks
-        .filter(::isPreferenceTrack)
-        .groupBy(::trackKind)
-    val subTracks = tracksByKind[TrackKind.SUB].orEmpty()
-    val dubTracks = tracksByKind[TrackKind.DUB].orEmpty()
-    val languages = (subTracks + dubTracks)
-        .map { it.substringBeforeLast('_').lowercase(java.util.Locale.ROOT) }
-        .distinct()
-        .sorted()
-
-    if (subTracks.isNotEmpty() || dubTracks.isNotEmpty()) {
-        PreferencesTitle(heading ?: stringResource(R.string.extension_sources_track_settings))
-        if (subTracks.isNotEmpty()) {
-            TrackSwitch(
-                label = stringResource(R.string.extension_sources_sub_enabled),
-                checked = subTracks.all { it in preferences.enabledTracks },
-                enabled = enabled,
-                testTag = "extension-preference-sub-${key.testTagPart()}",
-                shape = preferenceShape(0, listOf(subTracks, dubTracks).count { it.isNotEmpty() }),
-            ) { checked ->
-                event.setPreferences(key, preferences.withTrackGroup(subTracks, checked))
-            }
-        }
-        if (dubTracks.isNotEmpty()) {
-            TrackSwitch(
-                label = stringResource(R.string.extension_sources_dub_enabled),
-                checked = dubTracks.all { it in preferences.enabledTracks },
-                enabled = enabled,
-                testTag = "extension-preference-dub-${key.testTagPart()}",
-                shape = preferenceShape(if (subTracks.isEmpty()) 0 else 1, listOf(subTracks, dubTracks).count { it.isNotEmpty() }),
-            ) { checked ->
-                event.setPreferences(key, preferences.withTrackGroup(dubTracks, checked))
-            }
-        }
-        if (subTracks.isNotEmpty() && dubTracks.isNotEmpty()) {
-            PreferencesTitle(stringResource(R.string.extension_sources_track_priority))
-            TrackPriorityOption(
-                label = stringResource(R.string.extension_sources_sub_first),
-                selected = preferences.priorityChoice(subTracks, dubTracks) == TrackPriority.SUB_FIRST,
-                enabled = enabled,
-                testTag = "extension-preference-priority-sub-first-${key.testTagPart()}",
-                shape = preferenceShape(0, 4),
-            ) {
-                event.setPreferences(key, preferences.withPriority(subTracks, dubTracks, TrackPriority.SUB_FIRST))
-            }
-            TrackPriorityOption(
-                label = stringResource(R.string.extension_sources_dub_first),
-                selected = preferences.priorityChoice(subTracks, dubTracks) == TrackPriority.DUB_FIRST,
-                enabled = enabled,
-                testTag = "extension-preference-priority-dub-first-${key.testTagPart()}",
-                shape = preferenceShape(1, 4),
-            ) {
-                event.setPreferences(key, preferences.withPriority(subTracks, dubTracks, TrackPriority.DUB_FIRST))
-            }
-            TrackPriorityOption(
-                label = stringResource(R.string.extension_sources_sub_only),
-                selected = preferences.priorityChoice(subTracks, dubTracks) == TrackPriority.SUB_ONLY,
-                enabled = enabled,
-                testTag = "extension-preference-priority-sub-only-${key.testTagPart()}",
-                shape = preferenceShape(2, 4),
-            ) {
-                event.setPreferences(key, preferences.withPriority(subTracks, dubTracks, TrackPriority.SUB_ONLY))
-            }
-            TrackPriorityOption(
-                label = stringResource(R.string.extension_sources_dub_only),
-                selected = preferences.priorityChoice(subTracks, dubTracks) == TrackPriority.DUB_ONLY,
-                enabled = enabled,
-                testTag = "extension-preference-priority-dub-only-${key.testTagPart()}",
-                shape = preferenceShape(3, 4),
-            ) {
-                event.setPreferences(key, preferences.withPriority(subTracks, dubTracks, TrackPriority.DUB_ONLY))
-            }
-        }
-        if (languages.size > 1) {
-            PreferencesTitle(stringResource(R.string.extension_sources_language_priority))
-            languages.forEachIndexed { index, language ->
-                SelectionOption(
-                    label = stringResource(R.string.extension_sources_prefer_language, language.uppercase()),
-                    selected = preferences.languageOrder.firstOrNull { it in languages } == language,
-                    enabled = enabled,
-                    onClick = {
-                        val reorderedLanguages = listOf(language) +
-                            preferences.languageOrder.filter { it != language } +
-                            languages.filter { it != language && it !in preferences.languageOrder }
-                        event.setPreferences(key, preferences.copy(languageOrder = reorderedLanguages.distinct()))
-                    },
-                    testTag = "extension-preference-language-$language-${key.testTagPart()}",
-                    shape = preferenceShape(index, languages.size),
-                )
-            }
-        }
-    }
-
-    if (canShowInProviderField) {
-        TrackSwitch(
-            label = stringResource(R.string.extension_sources_visible_in_provider_field),
-            checked = preferences.visibleInProviderField,
-            enabled = enabled,
-            testTag = "extension-preference-provider-visible-${key.testTagPart()}",
-        ) { checked ->
-            event.setPreferences(key, preferences.copy(visibleInProviderField = checked))
-        }
-    }
-}
-
-@Composable
-internal fun SelectionOption(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    shape: RoundedCornerShape = singleShape,
-) {
-    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp)) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .testTag(testTag)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            enabled = enabled,
-        )
-        Spacer(Modifier.size(12.dp))
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    }
-}
-}
-
-@Composable
-private fun TrackPriorityOption(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    testTag: String,
-    shape: RoundedCornerShape = singleShape,
-    onClick: () -> Unit,
-) {
-    SelectionOption(
-        label = label,
-        selected = selected,
-        enabled = enabled,
-        onClick = onClick,
-        testTag = testTag,
-        shape = shape,
-    )
-}
-
-@Composable
-internal fun TrackSwitch(
-    label: String,
-    checked: Boolean,
-    enabled: Boolean,
-    testTag: String,
-    shape: RoundedCornerShape = singleShape,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp)) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            modifier = Modifier.testTag(testTag),
-        )
-    }
-}
-}
-
-private enum class TrackKind { SUB, DUB, OTHER }
-private enum class TrackPriority { SUB_FIRST, DUB_FIRST, SUB_ONLY, DUB_ONLY, NONE }
-
-private fun trackKind(track: String): TrackKind = when {
-    track.endsWith("_SUB", ignoreCase = true) -> TrackKind.SUB
-    track.endsWith("_DUB", ignoreCase = true) -> TrackKind.DUB
-    else -> TrackKind.OTHER
-}
-
-private fun isPreferenceTrack(track: String): Boolean =
-    track != "UNKNOWN" && track.matches(Regex("[A-Za-z0-9_-]+")) &&
-        trackKind(track) != TrackKind.OTHER && track.substringBeforeLast('_').isNotBlank()
-
-internal fun SourceExtension.isUsableInstalled(): Boolean =
-    installedDigest != null && installedUsable
-
-internal fun SourceExtension.supportsNavigation(): Boolean =
-    capabilities.any { it == "OVERVIEW_NAVIGATION" || it == "EPISODE_NAVIGATION" }
-
-internal fun ExtensionSelectionKey.testTagPart(): String =
-    listOf(sourceId, extensionId, publisherId, providerId).joinToString("-")
-
-internal fun ExtensionPreferences.withGenericDefaults(extension: SourceExtension): ExtensionPreferences {
-    return ExtensionPreferences.forTracks(extension.supportedTracks).copy(visibleInProviderField = visibleInProviderField)
-}
-
-private fun ExtensionPreferences.withTrackGroup(tracks: List<String>, enabled: Boolean): ExtensionPreferences {
-    val updatedEnabled = if (enabled) enabledTracks + tracks else enabledTracks - tracks.toSet()
-    val updatedOrder = (preferredTrackOrder + tracks).distinct()
-    return copy(enabledTracks = updatedEnabled, preferredTrackOrder = updatedOrder)
-}
-
-private fun ExtensionPreferences.withPriority(
-    subTracks: List<String>,
-    dubTracks: List<String>,
-    priority: TrackPriority,
-): ExtensionPreferences {
-    val supportedGroups = subTracks.toSet() + dubTracks.toSet()
-    val orderedTracks = when (priority) {
-        TrackPriority.SUB_FIRST -> subTracks + dubTracks
-        TrackPriority.DUB_FIRST -> dubTracks + subTracks
-        TrackPriority.SUB_ONLY -> subTracks
-        TrackPriority.DUB_ONLY -> dubTracks
-        TrackPriority.NONE -> preferredTrackOrder
-    }
-    val enabled = when (priority) {
-        TrackPriority.SUB_FIRST, TrackPriority.DUB_FIRST -> enabledTracks + supportedGroups
-        TrackPriority.SUB_ONLY -> (enabledTracks - dubTracks.toSet()) + subTracks
-        TrackPriority.DUB_ONLY -> (enabledTracks - subTracks.toSet()) + dubTracks
-        TrackPriority.NONE -> enabledTracks
-    }
-    val nextOrder = (orderedTracks + preferredTrackOrder.filterNot { it in supportedGroups }).distinct()
-    return copy(enabledTracks = enabled, preferredTrackOrder = nextOrder)
-}
-
-private fun ExtensionPreferences.priorityChoice(subTracks: List<String>, dubTracks: List<String>): TrackPriority {
-    val subEnabled = subTracks.any { it in enabledTracks }
-    val dubEnabled = dubTracks.any { it in enabledTracks }
-    if (subEnabled && !dubEnabled) return TrackPriority.SUB_ONLY
-    if (!subEnabled && dubEnabled) return TrackPriority.DUB_ONLY
-    if (!subEnabled && !dubEnabled) return TrackPriority.NONE
-    val order = preferredTrackOrder.filter { it in enabledTracks && (it in subTracks || it in dubTracks) }
-    val first = order.firstOrNull() ?: return TrackPriority.NONE
-    return if (first in subTracks) TrackPriority.SUB_FIRST else TrackPriority.DUB_FIRST
-}
-
-private fun sourceStatusString(status: ExtensionSourceStatus): Int = when (status) {
-    ExtensionSourceStatus.ADDED -> R.string.extension_sources_status_added
-    ExtensionSourceStatus.DISABLED -> R.string.extension_sources_status_disabled
-    ExtensionSourceStatus.TRUST_UNAVAILABLE -> R.string.extension_sources_status_trust_unavailable
-    ExtensionSourceStatus.CURRENT -> R.string.extension_sources_status_current
-    ExtensionSourceStatus.UPDATE_AVAILABLE -> R.string.extension_sources_status_update_available_label
-    ExtensionSourceStatus.ERROR -> R.string.extension_sources_status_error
-    ExtensionSourceStatus.REVOKED -> R.string.extension_sources_status_revoked
-}
-
-private fun sourceFailureString(failure: ExtensionSourceFailure): Int = when (failure) {
-    ExtensionSourceFailure.AUTHENTICATION_UNAVAILABLE -> R.string.extension_sources_failure_authentication
-    ExtensionSourceFailure.NETWORK -> R.string.extension_sources_failure_network
-    ExtensionSourceFailure.INVALID_METADATA -> R.string.extension_sources_failure_metadata
-    ExtensionSourceFailure.INVALID_PACKAGE -> R.string.extension_sources_failure_package
-    ExtensionSourceFailure.UNSUPPORTED_RUNTIME -> R.string.extension_sources_failure_runtime
-    ExtensionSourceFailure.STORAGE -> R.string.extension_sources_failure_storage
-}
-
-/**
- * Shown once for a source nothing could verify independently. It names what was actually received (URL, root fingerprint,
- * requested capabilities, hosts); the publisher names are the source's own claim. Confirming stores this acceptance only.
- */
-@Composable
-fun UnverifiedSourceDialog(
-    preview: UnverifiedSourcePreview,
-    busy: Boolean,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = { if (!busy) onCancel() },
-        modifier = Modifier.testTag("extension-trust-dialog"),
-        title = { Text(stringResource(R.string.extension_trust_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.extension_trust_warning), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.extension_trust_url, preview.url), style = MaterialTheme.typography.bodySmall)
-                Text(stringResource(R.string.extension_trust_repository, preview.repositoryId), style = MaterialTheme.typography.bodySmall)
-                Text(
-                    stringResource(R.string.extension_trust_fingerprint, preview.rootFingerprint.chunked(8).joinToString(" ")),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    modifier = Modifier.testTag("extension-trust-fingerprint"),
-                )
-                Text(stringResource(R.string.extension_trust_capabilities, preview.capabilities.joinToString(", ")),
-                    style = MaterialTheme.typography.bodySmall)
-                Text(stringResource(R.string.extension_trust_hosts, preview.hosts.joinToString(", ")),
-                    style = MaterialTheme.typography.bodySmall)
-                Text(stringResource(R.string.extension_trust_publishers, preview.publisherIds.joinToString(", ")),
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !busy, modifier = Modifier.testTag("extension-trust-confirm")) {
-                Text(stringResource(R.string.extension_trust_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel, enabled = !busy, modifier = Modifier.testTag("extension-trust-cancel")) {
-                Text(stringResource(R.string.extension_trust_cancel))
-            }
-        },
-    )
-}

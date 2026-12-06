@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -164,7 +165,14 @@ fun ExtensionCenterPageView(pageId: String) {
     val pinned: (@Composable () -> Unit)? = if (page == ExtensionCenterPage.MANAGE) {
         { ExtensionSearchField(query) { query = it } }
     } else null
-    ExtensionCenterScaffold(stringResource(page.title), pinned) {
+    // Pull-to-refresh asks what the page shows: the repositories on the management page, a release run on the data pages.
+    val refresh: PageRefresh? = when (page) {
+        ExtensionCenterPage.MANAGE -> PageRefresh(state.refreshingSources, model::refreshAllSources)
+        ExtensionCenterPage.SOURCE, ExtensionCenterPage.STATISTICS -> PageRefresh(state.refreshingReleases, model::refreshReleasesNow)
+        ExtensionCenterPage.DIAGNOSTICS -> PageRefresh(false, model::refreshDiagnostics)
+        ExtensionCenterPage.MATCHING, ExtensionCenterPage.PROVIDERS -> null
+    }
+    ExtensionCenterScaffold(stringResource(page.title), pinned, refresh) {
         if (!state.trustAvailable) ExtensionTrustUnavailableNotice()
         if (page == ExtensionCenterPage.DIAGNOSTICS) {
             Spacer(Modifier.height(8.dp))
@@ -186,16 +194,43 @@ fun ExtensionCenterPageView(pageId: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private class PageRefresh(val isRefreshing: Boolean, val onRefresh: () -> Unit)
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ExtensionCenterScaffold(title: String, pinned: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+private fun ExtensionCenterScaffold(
+    title: String,
+    pinned: (@Composable () -> Unit)? = null,
+    refresh: PageRefresh? = null,
+    content: @Composable () -> Unit,
+) {
     val nav = LocalNavActionManager.current
     DefaultScaffoldWithSmallTopAppBar(title = title,
         navigationIcon = { BackIconButton(nav::goBack) },
         scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()) { padding ->
         Column(Modifier.padding(padding)) {
             pinned?.invoke()
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { content() }
+            val scrolling = @Composable { modifier: Modifier ->
+                Column(modifier.verticalScroll(rememberScrollState())) { content() }
+            }
+            if (refresh == null) scrolling(Modifier.weight(1f))
+            else {
+                val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                    isRefreshing = refresh.isRefreshing,
+                    onRefresh = refresh.onRefresh,
+                    state = pullState,
+                    // The same expressive indicator as the lists of the rest of the app.
+                    indicator = {
+                        androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
+                            state = pullState,
+                            isRefreshing = refresh.isRefreshing,
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).testTag("extension-page-refreshing"),
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { scrolling(Modifier.fillMaxSize()) }
+            }
         }
     }
 }
@@ -224,10 +259,34 @@ fun ExtensionDataSourcePreferences(state: ExtensionSourcesUiState, event: Extens
         systemNotificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
         ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(context)
     }
-    PreferencesTitle(stringResource(R.string.extension_center_management_section))
-    PlainPreference(title = stringResource(R.string.extension_center_schedule), icon = CoreR.drawable.schedule_24,
-        shape = singleShape, modifier = Modifier.testTag("extension-source-schedule"),
-        onClick = { nav.navigate(Route.ExtensionCenterPage("schedule")) })
+    if (state.legacyLaneEnabled) {
+        // Left over from earlier builds: it runs beside the sources and decides Behind and countdowns. Off only.
+        PreferencesTitle(text = stringResource(R.string.extension_legacy_lane_title))
+        SwitchPreference(
+            title = stringResource(R.string.extension_legacy_lane_switch),
+            subtitle = stringResource(R.string.extension_legacy_lane_summary),
+            preferenceValue = true,
+            icon = CoreR.drawable.info_24,
+            shape = singleShape,
+            modifier = Modifier.testTag("extension-legacy-lane"),
+            onValueChange = { if (!it) event.disableLegacyLane() },
+        )
+    }
+    // What feeds the calendar comes first; how it is announced and fine-tuned follows.
+    val entries = installedEntries(state)
+    val canEdit = state.canEditProductPolicy && !state.hasSourceOperationInFlight()
+    val releaseEntries = entries.filter { (_, e) -> e.capabilities.any { cap ->
+        com.axiel7.anihyou.release.core.extension.SourceRole.entries.any { it.name == cap }
+    } }
+    val active = state.productPolicy.activeReleaseSource
+    PreferencesTitle(text = stringResource(R.string.extension_sources_data_source_heading))
+    SelectionOption(stringResource(R.string.extension_sources_no_active_source),
+        active !in releaseEntries.map { it.first }, canEdit,
+        { event.selectActiveSource(null) }, "extension-product-active-none", preferenceShape(0, releaseEntries.size + 1))
+    releaseEntries.forEachIndexed { index, (key, extension) ->
+        SelectionOption(extension.displayName, active == key, canEdit,
+            { event.selectActiveSource(key) }, "extension-product-active-" + key.testTagPart(), preferenceShape(index + 1, releaseEntries.size + 1))
+    }
     state.releaseNotificationsEnabled?.let { enabled ->
         PreferencesTitle(text = stringResource(CoreR.string.notifications))
         SwitchPreference(
@@ -283,38 +342,15 @@ fun ExtensionDataSourcePreferences(state: ExtensionSourcesUiState, event: Extens
             )
         }
     }
-    if (state.legacyLaneEnabled) {
-        // Left over from earlier builds: it runs beside the sources and decides Behind and countdowns. Off only.
-        PreferencesTitle(text = stringResource(R.string.extension_legacy_lane_title))
-        SwitchPreference(
-            title = stringResource(R.string.extension_legacy_lane_switch),
-            subtitle = stringResource(R.string.extension_legacy_lane_summary),
-            preferenceValue = true,
-            icon = CoreR.drawable.info_24,
-            shape = singleShape,
-            modifier = Modifier.testTag("extension-legacy-lane"),
-            onValueChange = { if (!it) event.disableLegacyLane() },
-        )
-    }
-    val entries = installedEntries(state)
-    val canEdit = state.canEditProductPolicy && !state.hasSourceOperationInFlight()
-    val releaseEntries = entries.filter { (_, e) -> e.capabilities.any { cap ->
-        com.axiel7.anihyou.release.core.extension.SourceRole.entries.any { it.name == cap }
-    } }
-    val active = state.productPolicy.activeReleaseSource
-    PreferencesTitle(text = stringResource(R.string.extension_sources_data_source_heading))
-    SelectionOption(stringResource(R.string.extension_sources_no_active_source),
-        active !in releaseEntries.map { it.first }, canEdit,
-        { event.selectActiveSource(null) }, "extension-product-active-none", preferenceShape(0, releaseEntries.size + 1))
-    releaseEntries.forEachIndexed { index, (key, extension) ->
-        SelectionOption(extension.displayName, active == key, canEdit,
-            { event.selectActiveSource(key) }, "extension-product-active-" + key.testTagPart(), preferenceShape(index + 1, releaseEntries.size + 1))
-    }
     entries.forEach { (key, extension) ->
         ExtensionTrackPreferences(key, extension,
             state.productPolicy.preferences[key] ?: ExtensionPreferences().withGenericDefaults(extension),
             canEdit, canShowInProviderField = false, event = event, heading = extension.displayName)
     }
+    PreferencesTitle(stringResource(R.string.extension_center_management_section))
+    PlainPreference(title = stringResource(R.string.extension_center_schedule), icon = CoreR.drawable.schedule_24,
+        shape = singleShape, modifier = Modifier.testTag("extension-source-schedule"),
+        onClick = { nav.navigate(Route.ExtensionCenterPage("schedule")) })
 }
 
 @Composable
