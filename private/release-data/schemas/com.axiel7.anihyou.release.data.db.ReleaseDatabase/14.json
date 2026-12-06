@@ -1,0 +1,3790 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 14,
+    "identityHash": "a7df68b0b21c5e83ea5516baf3a90a73",
+    "entities": [
+      {
+        "tableName": "provider_snapshot",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`streamKey` TEXT NOT NULL, `providerId` TEXT NOT NULL, `stableSeriesKey` TEXT NOT NULL, `releaseKind` TEXT NOT NULL, `sourceSeason` INTEGER, `languageTrack` TEXT NOT NULL, `confirmationsPayload` TEXT NOT NULL, `forecastsPayload` TEXT NOT NULL, `freshnessStatus` TEXT NOT NULL, `lastAttemptAt` TEXT, `lastSuccessAt` TEXT, `freshnessObservedAt` TEXT, `parserVersion` TEXT, `sourceHash` TEXT, `freshnessDiagnostic` TEXT, `mappingPayload` TEXT, `sourcePresent` INTEGER NOT NULL, `sourceRoot` TEXT, `snapshotObservedAt` TEXT NOT NULL, PRIMARY KEY(`streamKey`))",
+        "fields": [
+          {
+            "fieldPath": "streamKey",
+            "columnName": "streamKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerId",
+            "columnName": "providerId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stableSeriesKey",
+            "columnName": "stableSeriesKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "releaseKind",
+            "columnName": "releaseKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceSeason",
+            "columnName": "sourceSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "languageTrack",
+            "columnName": "languageTrack",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmationsPayload",
+            "columnName": "confirmationsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forecastsPayload",
+            "columnName": "forecastsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freshnessStatus",
+            "columnName": "freshnessStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAttemptAt",
+            "columnName": "lastAttemptAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastSuccessAt",
+            "columnName": "lastSuccessAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "freshnessObservedAt",
+            "columnName": "freshnessObservedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceHash",
+            "columnName": "sourceHash",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "freshnessDiagnostic",
+            "columnName": "freshnessDiagnostic",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mappingPayload",
+            "columnName": "mappingPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourcePresent",
+            "columnName": "sourcePresent",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceRoot",
+            "columnName": "sourceRoot",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "snapshotObservedAt",
+            "columnName": "snapshotObservedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "streamKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_provider_snapshot_success",
+            "unique": false,
+            "columnNames": [
+              "providerId",
+              "lastSuccessAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_provider_snapshot_success` ON `${TABLE_NAME}` (`providerId`, `lastSuccessAt`)"
+          },
+          {
+            "name": "idx_provider_snapshot_source_hash",
+            "unique": false,
+            "columnNames": [
+              "sourceHash"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_provider_snapshot_source_hash` ON `${TABLE_NAME}` (`sourceHash`)"
+          }
+        ]
+      },
+      {
+        "tableName": "source_release_observation",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`identityKey` TEXT NOT NULL, `observedAt` TEXT NOT NULL, `streamKey` TEXT NOT NULL, `streamPayload` TEXT, `installmentPayload` TEXT NOT NULL, `track` TEXT NOT NULL, `confirmed` INTEGER NOT NULL, `forecastAt` TEXT, `sourceDate` TEXT, `sourceTime` TEXT, `sourceZone` TEXT, `approximate` INTEGER NOT NULL, `sourceRoot` TEXT NOT NULL, `rawTokensPayload` TEXT NOT NULL, PRIMARY KEY(`identityKey`, `observedAt`))",
+        "fields": [
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "streamKey",
+            "columnName": "streamKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "streamPayload",
+            "columnName": "streamPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "installmentPayload",
+            "columnName": "installmentPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "track",
+            "columnName": "track",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmed",
+            "columnName": "confirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forecastAt",
+            "columnName": "forecastAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceDate",
+            "columnName": "sourceDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceTime",
+            "columnName": "sourceTime",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceZone",
+            "columnName": "sourceZone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "approximate",
+            "columnName": "approximate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceRoot",
+            "columnName": "sourceRoot",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawTokensPayload",
+            "columnName": "rawTokensPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "identityKey",
+            "observedAt"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_observation_stream_date",
+            "unique": false,
+            "columnNames": [
+              "streamKey",
+              "sourceDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_observation_stream_date` ON `${TABLE_NAME}` (`streamKey`, `sourceDate`)"
+          },
+          {
+            "name": "idx_observation_source_root",
+            "unique": false,
+            "columnNames": [
+              "sourceRoot"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_observation_source_root` ON `${TABLE_NAME}` (`sourceRoot`)"
+          }
+        ]
+      },
+      {
+        "tableName": "release_mapping",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`streamKey` TEXT NOT NULL, `mediaId` INTEGER, `confidence` TEXT, `score` REAL, `runnerUpMargin` REAL, `evidence` TEXT, `matcherVersion` TEXT, `origin` TEXT, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`streamKey`))",
+        "fields": [
+          {
+            "fieldPath": "streamKey",
+            "columnName": "streamKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaId",
+            "columnName": "mediaId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "score",
+            "columnName": "score",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "runnerUpMargin",
+            "columnName": "runnerUpMargin",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "evidence",
+            "columnName": "evidence",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "matcherVersion",
+            "columnName": "matcherVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "streamKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_release_mapping_media_confidence",
+            "unique": false,
+            "columnNames": [
+              "mediaId",
+              "confidence"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_release_mapping_media_confidence` ON `${TABLE_NAME}` (`mediaId`, `confidence`)"
+          }
+        ]
+      },
+      {
+        "tableName": "account_library_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`accountId` INTEGER NOT NULL, `mediaId` INTEGER NOT NULL, `statePayload` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`accountId`, `mediaId`))",
+        "fields": [
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaId",
+            "columnName": "mediaId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "statePayload",
+            "columnName": "statePayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "accountId",
+            "mediaId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_library_state_account_updated",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "updatedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_library_state_account_updated` ON `${TABLE_NAME}` (`accountId`, `updatedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "media_release_projection",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`projectionKey` TEXT NOT NULL, `accountId` INTEGER, `mediaId` INTEGER, `streamPayload` TEXT NOT NULL, `authority` TEXT NOT NULL, `confirmedThroughEpisode` INTEGER, `confirmedInstallmentsPayload` TEXT NOT NULL, `nextForecastPayload` TEXT, `nextForecastAt` TEXT, `pendingCount` INTEGER NOT NULL, `freshnessPayload` TEXT NOT NULL, `mappingPayload` TEXT, `sourceRoot` TEXT, `revision` INTEGER NOT NULL, `diagnosticsPayload` TEXT NOT NULL, PRIMARY KEY(`projectionKey`))",
+        "fields": [
+          {
+            "fieldPath": "projectionKey",
+            "columnName": "projectionKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mediaId",
+            "columnName": "mediaId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "streamPayload",
+            "columnName": "streamPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authority",
+            "columnName": "authority",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmedThroughEpisode",
+            "columnName": "confirmedThroughEpisode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "confirmedInstallmentsPayload",
+            "columnName": "confirmedInstallmentsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextForecastPayload",
+            "columnName": "nextForecastPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nextForecastAt",
+            "columnName": "nextForecastAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pendingCount",
+            "columnName": "pendingCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freshnessPayload",
+            "columnName": "freshnessPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mappingPayload",
+            "columnName": "mappingPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceRoot",
+            "columnName": "sourceRoot",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diagnosticsPayload",
+            "columnName": "diagnosticsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "projectionKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_media_projection_account_media",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "mediaId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_media_projection_account_media` ON `${TABLE_NAME}` (`accountId`, `mediaId`)"
+          },
+          {
+            "name": "idx_media_projection_account_authority_pending",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "authority",
+              "pendingCount"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_media_projection_account_authority_pending` ON `${TABLE_NAME}` (`accountId`, `authority`, `pendingCount`)"
+          },
+          {
+            "name": "idx_media_projection_account_source",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "sourceRoot"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_media_projection_account_source` ON `${TABLE_NAME}` (`accountId`, `sourceRoot`)"
+          },
+          {
+            "name": "idx_media_projection_account_forecast",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "nextForecastAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_media_projection_account_forecast` ON `${TABLE_NAME}` (`accountId`, `nextForecastAt`)"
+          },
+          {
+            "name": "idx_media_projection_revision",
+            "unique": false,
+            "columnNames": [
+              "revision"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_media_projection_revision` ON `${TABLE_NAME}` (`revision`)"
+          }
+        ]
+      },
+      {
+        "tableName": "calendar_release_projection",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`projectionKey` TEXT NOT NULL, `accountId` INTEGER, `mediaId` INTEGER, `streamPayload` TEXT NOT NULL, `installmentPayload` TEXT NOT NULL, `forecastAt` TEXT, `confirmed` INTEGER NOT NULL, `authority` TEXT NOT NULL, `revision` INTEGER NOT NULL, `sourceDate` TEXT, PRIMARY KEY(`projectionKey`))",
+        "fields": [
+          {
+            "fieldPath": "projectionKey",
+            "columnName": "projectionKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mediaId",
+            "columnName": "mediaId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "streamPayload",
+            "columnName": "streamPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "installmentPayload",
+            "columnName": "installmentPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forecastAt",
+            "columnName": "forecastAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confirmed",
+            "columnName": "confirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authority",
+            "columnName": "authority",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceDate",
+            "columnName": "sourceDate",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "projectionKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_calendar_projection_account_date",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "sourceDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_calendar_projection_account_date` ON `${TABLE_NAME}` (`accountId`, `sourceDate`)"
+          },
+          {
+            "name": "idx_calendar_projection_account_media",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "mediaId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_calendar_projection_account_media` ON `${TABLE_NAME}` (`accountId`, `mediaId`)"
+          },
+          {
+            "name": "idx_calendar_projection_revision",
+            "unique": false,
+            "columnNames": [
+              "revision"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_calendar_projection_revision` ON `${TABLE_NAME}` (`revision`)"
+          }
+        ]
+      },
+      {
+        "tableName": "schema_meta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `schemaVersion` INTEGER NOT NULL, `value` TEXT, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "schemaVersion",
+            "columnName": "schemaVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value",
+            "columnName": "value",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      },
+      {
+        "tableName": "sync_diagnostic",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`diagnosticKey` TEXT NOT NULL, `accountId` INTEGER, `code` TEXT NOT NULL, `message` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `recoverable` INTEGER NOT NULL, PRIMARY KEY(`diagnosticKey`))",
+        "fields": [
+          {
+            "fieldPath": "diagnosticKey",
+            "columnName": "diagnosticKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "message",
+            "columnName": "message",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recoverable",
+            "columnName": "recoverable",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "diagnosticKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_sync_diagnostic_account_created",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "createdAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_sync_diagnostic_account_created` ON `${TABLE_NAME}` (`accountId`, `createdAt`)"
+          },
+          {
+            "name": "idx_sync_diagnostic_code",
+            "unique": false,
+            "columnNames": [
+              "code"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_sync_diagnostic_code` ON `${TABLE_NAME}` (`code`)"
+          }
+        ]
+      },
+      {
+        "tableName": "identity_candidate",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sourceKey` TEXT NOT NULL, `mediaId` INTEGER NOT NULL, `titlesPayload` TEXT NOT NULL, `format` TEXT, `startDate` TEXT, `fetchedAt` TEXT NOT NULL, `expiresAt` TEXT NOT NULL, PRIMARY KEY(`sourceKey`, `mediaId`))",
+        "fields": [
+          {
+            "fieldPath": "sourceKey",
+            "columnName": "sourceKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaId",
+            "columnName": "mediaId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titlesPayload",
+            "columnName": "titlesPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "format",
+            "columnName": "format",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startDate",
+            "columnName": "startDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAt",
+            "columnName": "expiresAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sourceKey",
+            "mediaId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_identity_candidate_source_expiry",
+            "unique": false,
+            "columnNames": [
+              "sourceKey",
+              "expiresAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_identity_candidate_source_expiry` ON `${TABLE_NAME}` (`sourceKey`, `expiresAt`)"
+          },
+          {
+            "name": "idx_identity_candidate_media",
+            "unique": false,
+            "columnNames": [
+              "mediaId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_identity_candidate_media` ON `${TABLE_NAME}` (`mediaId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "lookup_cache",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`cacheKey` TEXT NOT NULL, `sourceKey` TEXT NOT NULL, `query` TEXT NOT NULL, `signature` TEXT NOT NULL, `resultPayload` TEXT NOT NULL, `fetchedAt` TEXT NOT NULL, `expiresAt` TEXT NOT NULL, PRIMARY KEY(`cacheKey`))",
+        "fields": [
+          {
+            "fieldPath": "cacheKey",
+            "columnName": "cacheKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceKey",
+            "columnName": "sourceKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "query",
+            "columnName": "query",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signature",
+            "columnName": "signature",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resultPayload",
+            "columnName": "resultPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAt",
+            "columnName": "expiresAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "cacheKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_lookup_cache_source_expiry",
+            "unique": false,
+            "columnNames": [
+              "sourceKey",
+              "expiresAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_lookup_cache_source_expiry` ON `${TABLE_NAME}` (`sourceKey`, `expiresAt`)"
+          },
+          {
+            "name": "idx_lookup_cache_signature_expiry",
+            "unique": false,
+            "columnNames": [
+              "signature",
+              "expiresAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_lookup_cache_signature_expiry` ON `${TABLE_NAME}` (`signature`, `expiresAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "sync_generation",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`generationKey` TEXT NOT NULL, `generation` INTEGER NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`generationKey`))",
+        "fields": [
+          {
+            "fieldPath": "generationKey",
+            "columnName": "generationKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "generationKey"
+          ]
+        }
+      },
+      {
+        "tableName": "notification_outbox",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`eventKey` TEXT NOT NULL, `accountId` INTEGER NOT NULL, `mediaId` INTEGER NOT NULL, `eventKind` TEXT NOT NULL, `identityKey` TEXT NOT NULL, `payload` TEXT NOT NULL, `evidenceKind` TEXT NOT NULL, `observedAt` TEXT NOT NULL, `status` TEXT NOT NULL, `attemptCount` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `nextAttemptAt` TEXT, `postingLeaseUntil` TEXT, `deliveredAt` TEXT, `cancelledAt` TEXT, `lastError` TEXT, `displayTitle` TEXT, `installmentPayload` TEXT, `track` TEXT, PRIMARY KEY(`eventKey`))",
+        "fields": [
+          {
+            "fieldPath": "eventKey",
+            "columnName": "eventKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaId",
+            "columnName": "mediaId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventKind",
+            "columnName": "eventKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "evidenceKind",
+            "columnName": "evidenceKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attemptCount",
+            "columnName": "attemptCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextAttemptAt",
+            "columnName": "nextAttemptAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postingLeaseUntil",
+            "columnName": "postingLeaseUntil",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deliveredAt",
+            "columnName": "deliveredAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cancelledAt",
+            "columnName": "cancelledAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "lastError",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "displayTitle",
+            "columnName": "displayTitle",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "installmentPayload",
+            "columnName": "installmentPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "track",
+            "columnName": "track",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "eventKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_notification_outbox_account_status_attempt",
+            "unique": false,
+            "columnNames": [
+              "accountId",
+              "status",
+              "nextAttemptAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_notification_outbox_account_status_attempt` ON `${TABLE_NAME}` (`accountId`, `status`, `nextAttemptAt`)"
+          },
+          {
+            "name": "idx_notification_outbox_status_lease",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "postingLeaseUntil"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_notification_outbox_status_lease` ON `${TABLE_NAME}` (`status`, `postingLeaseUntil`)"
+          },
+          {
+            "name": "idx_notification_outbox_created",
+            "unique": false,
+            "columnNames": [
+              "createdAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_notification_outbox_created` ON `${TABLE_NAME}` (`createdAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "forecast_recheck_work",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`workKey` TEXT NOT NULL, `identityKey` TEXT NOT NULL, `streamKey` TEXT NOT NULL, `streamPayload` TEXT NOT NULL, `installmentPayload` TEXT NOT NULL, `forecastAt` TEXT NOT NULL, `runAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`workKey`))",
+        "fields": [
+          {
+            "fieldPath": "workKey",
+            "columnName": "workKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "streamKey",
+            "columnName": "streamKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "streamPayload",
+            "columnName": "streamPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "installmentPayload",
+            "columnName": "installmentPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forecastAt",
+            "columnName": "forecastAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "runAt",
+            "columnName": "runAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "workKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_forecast_recheck_stream_run",
+            "unique": false,
+            "columnNames": [
+              "streamKey",
+              "runAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_forecast_recheck_stream_run` ON `${TABLE_NAME}` (`streamKey`, `runAt`)"
+          },
+          {
+            "name": "idx_forecast_recheck_run",
+            "unique": false,
+            "columnNames": [
+              "runAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_forecast_recheck_run` ON `${TABLE_NAME}` (`runAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_external_mapping",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mappingSubjectKey` TEXT NOT NULL, `seriesStableKey` TEXT NOT NULL, `siteSlug` TEXT NOT NULL, `subjectType` TEXT NOT NULL, `navigationSeason` INTEGER, `filmNumber` INTEGER, `externalProvider` TEXT NOT NULL, `externalId` TEXT, `mappingSource` TEXT NOT NULL, `mappingStatus` TEXT NOT NULL, `confidence` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `validatedAt` TEXT, `staleAt` TEXT, `provenance` TEXT NOT NULL, `parserVersion` TEXT, PRIMARY KEY(`mappingSubjectKey`, `externalProvider`))",
+        "fields": [
+          {
+            "fieldPath": "mappingSubjectKey",
+            "columnName": "mappingSubjectKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seriesStableKey",
+            "columnName": "seriesStableKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "siteSlug",
+            "columnName": "siteSlug",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subjectType",
+            "columnName": "subjectType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "navigationSeason",
+            "columnName": "navigationSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "filmNumber",
+            "columnName": "filmNumber",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "externalProvider",
+            "columnName": "externalProvider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "externalId",
+            "columnName": "externalId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mappingSource",
+            "columnName": "mappingSource",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mappingStatus",
+            "columnName": "mappingStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "validatedAt",
+            "columnName": "validatedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "staleAt",
+            "columnName": "staleAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "provenance",
+            "columnName": "provenance",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mappingSubjectKey",
+            "externalProvider"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_mapping_series_provider",
+            "unique": false,
+            "columnNames": [
+              "seriesStableKey",
+              "externalProvider"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_mapping_series_provider` ON `${TABLE_NAME}` (`seriesStableKey`, `externalProvider`)"
+          },
+          {
+            "name": "idx_v3_mapping_status_validation",
+            "unique": false,
+            "columnNames": [
+              "mappingStatus",
+              "validatedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_mapping_status_validation` ON `${TABLE_NAME}` (`mappingStatus`, `validatedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_mapping_attempt",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`attemptId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mappingSubjectKey` TEXT NOT NULL, `seriesStableKey` TEXT NOT NULL, `siteSlug` TEXT NOT NULL, `subjectType` TEXT NOT NULL, `navigationSeason` INTEGER, `filmNumber` INTEGER, `externalProvider` TEXT NOT NULL, `source` TEXT NOT NULL, `attemptedAt` TEXT NOT NULL, `resultKind` TEXT NOT NULL, `diagnostic` TEXT NOT NULL, `httpStatus` INTEGER, `retryAt` TEXT, `cooldownUntil` TEXT, `parserVersion` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "attemptId",
+            "columnName": "attemptId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mappingSubjectKey",
+            "columnName": "mappingSubjectKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seriesStableKey",
+            "columnName": "seriesStableKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "siteSlug",
+            "columnName": "siteSlug",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subjectType",
+            "columnName": "subjectType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "navigationSeason",
+            "columnName": "navigationSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "filmNumber",
+            "columnName": "filmNumber",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "externalProvider",
+            "columnName": "externalProvider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attemptedAt",
+            "columnName": "attemptedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resultKind",
+            "columnName": "resultKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diagnostic",
+            "columnName": "diagnostic",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "httpStatus",
+            "columnName": "httpStatus",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "retryAt",
+            "columnName": "retryAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cooldownUntil",
+            "columnName": "cooldownUntil",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "attemptId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_attempt_subject_time",
+            "unique": false,
+            "columnNames": [
+              "mappingSubjectKey",
+              "externalProvider",
+              "attemptedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_attempt_subject_time` ON `${TABLE_NAME}` (`mappingSubjectKey`, `externalProvider`, `attemptedAt`)"
+          },
+          {
+            "name": "idx_v3_attempt_result_time",
+            "unique": false,
+            "columnNames": [
+              "resultKind",
+              "attemptedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_attempt_result_time` ON `${TABLE_NAME}` (`resultKind`, `attemptedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_release_evidence",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `canonicalFingerprint` TEXT NOT NULL, `identityKey` TEXT NOT NULL, `sourceType` TEXT NOT NULL, `sourceUrl` TEXT NOT NULL, `sourceHash` TEXT NOT NULL, `parserVersion` TEXT NOT NULL, `observedAt` TEXT NOT NULL, `sourceReportedAt` TEXT, `approximateTime` INTEGER NOT NULL, `siteIdentifierPayload` TEXT, `sourceSeason` INTEGER, `navigationSeason` INTEGER, `installmentPayload` TEXT NOT NULL, `languageTrack` TEXT, `evidenceType` TEXT NOT NULL, `scheduleCondition` TEXT NOT NULL, `confidenceSource` REAL NOT NULL, `confidenceIdentity` REAL NOT NULL, `confidenceInstallment` REAL NOT NULL, `confidenceLanguageTrack` REAL NOT NULL, `confidenceTiming` REAL NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalFingerprint",
+            "columnName": "canonicalFingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceType",
+            "columnName": "sourceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceUrl",
+            "columnName": "sourceUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceHash",
+            "columnName": "sourceHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceReportedAt",
+            "columnName": "sourceReportedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "approximateTime",
+            "columnName": "approximateTime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "siteIdentifierPayload",
+            "columnName": "siteIdentifierPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceSeason",
+            "columnName": "sourceSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "navigationSeason",
+            "columnName": "navigationSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "installmentPayload",
+            "columnName": "installmentPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "languageTrack",
+            "columnName": "languageTrack",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "evidenceType",
+            "columnName": "evidenceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduleCondition",
+            "columnName": "scheduleCondition",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceSource",
+            "columnName": "confidenceSource",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceIdentity",
+            "columnName": "confidenceIdentity",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceInstallment",
+            "columnName": "confidenceInstallment",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceLanguageTrack",
+            "columnName": "confidenceLanguageTrack",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceTiming",
+            "columnName": "confidenceTiming",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_evidence_identity_observed",
+            "unique": false,
+            "columnNames": [
+              "identityKey",
+              "observedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_evidence_identity_observed` ON `${TABLE_NAME}` (`identityKey`, `observedAt`)"
+          },
+          {
+            "name": "idx_v3_evidence_source_observed",
+            "unique": false,
+            "columnNames": [
+              "sourceType",
+              "observedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_evidence_source_observed` ON `${TABLE_NAME}` (`sourceType`, `observedAt`)"
+          },
+          {
+            "name": "idx_v3_evidence_hash",
+            "unique": false,
+            "columnNames": [
+              "sourceHash"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_evidence_hash` ON `${TABLE_NAME}` (`sourceHash`)"
+          },
+          {
+            "name": "idx_v3_evidence_fingerprint",
+            "unique": true,
+            "columnNames": [
+              "canonicalFingerprint"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `idx_v3_evidence_fingerprint` ON `${TABLE_NAME}` (`canonicalFingerprint`)"
+          },
+          {
+            "name": "idx_v3_evidence_type_observed",
+            "unique": false,
+            "columnNames": [
+              "evidenceType",
+              "observedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_evidence_type_observed` ON `${TABLE_NAME}` (`evidenceType`, `observedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_release_decision",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`identityKey` TEXT NOT NULL, `siteIdentifierPayload` TEXT, `sourceSeason` INTEGER, `navigationSeason` INTEGER, `installmentPayload` TEXT NOT NULL, `languageTrack` TEXT, `phase` TEXT NOT NULL, `scheduleCondition` TEXT NOT NULL, `authority` TEXT NOT NULL, `contributingEvidenceIdsPayload` TEXT NOT NULL, `authoritativeEvidenceIdsPayload` TEXT NOT NULL, `releaseAt` TEXT, `lastObservedAt` TEXT, `decidedAt` TEXT NOT NULL, `revision` INTEGER NOT NULL, `diagnosticsPayload` TEXT NOT NULL, PRIMARY KEY(`identityKey`))",
+        "fields": [
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "siteIdentifierPayload",
+            "columnName": "siteIdentifierPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceSeason",
+            "columnName": "sourceSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "navigationSeason",
+            "columnName": "navigationSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "installmentPayload",
+            "columnName": "installmentPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "languageTrack",
+            "columnName": "languageTrack",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "phase",
+            "columnName": "phase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduleCondition",
+            "columnName": "scheduleCondition",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authority",
+            "columnName": "authority",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contributingEvidenceIdsPayload",
+            "columnName": "contributingEvidenceIdsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authoritativeEvidenceIdsPayload",
+            "columnName": "authoritativeEvidenceIdsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "releaseAt",
+            "columnName": "releaseAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastObservedAt",
+            "columnName": "lastObservedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "decidedAt",
+            "columnName": "decidedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diagnosticsPayload",
+            "columnName": "diagnosticsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "identityKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_decision_phase_authority",
+            "unique": false,
+            "columnNames": [
+              "phase",
+              "authority"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_decision_phase_authority` ON `${TABLE_NAME}` (`phase`, `authority`)"
+          },
+          {
+            "name": "idx_v3_decision_decided",
+            "unique": false,
+            "columnNames": [
+              "decidedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_decision_decided` ON `${TABLE_NAME}` (`decidedAt`)"
+          },
+          {
+            "name": "idx_v3_decision_track_phase",
+            "unique": false,
+            "columnNames": [
+              "languageTrack",
+              "phase"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_decision_track_phase` ON `${TABLE_NAME}` (`languageTrack`, `phase`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_source_health",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sourceType` TEXT NOT NULL, `status` TEXT NOT NULL, `lastAttemptAt` TEXT, `lastSuccessAt` TEXT, `consecutiveFailures` INTEGER NOT NULL, `parserVersion` TEXT, `sourceHash` TEXT, `diagnostic` TEXT, PRIMARY KEY(`sourceType`))",
+        "fields": [
+          {
+            "fieldPath": "sourceType",
+            "columnName": "sourceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAttemptAt",
+            "columnName": "lastAttemptAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastSuccessAt",
+            "columnName": "lastSuccessAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "consecutiveFailures",
+            "columnName": "consecutiveFailures",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceHash",
+            "columnName": "sourceHash",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "diagnostic",
+            "columnName": "diagnostic",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sourceType"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_health_status_attempt",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "lastAttemptAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_health_status_attempt` ON `${TABLE_NAME}` (`status`, `lastAttemptAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_forecast_revision",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`revisionId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `identityKey` TEXT NOT NULL, `evidenceId` TEXT NOT NULL, `forecastAt` TEXT NOT NULL, `observedAt` TEXT NOT NULL, `approximateTime` INTEGER NOT NULL, `sourceHash` TEXT NOT NULL, `parserVersion` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "revisionId",
+            "columnName": "revisionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "evidenceId",
+            "columnName": "evidenceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forecastAt",
+            "columnName": "forecastAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "approximateTime",
+            "columnName": "approximateTime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceHash",
+            "columnName": "sourceHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "revisionId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_forecast_identity_observed",
+            "unique": false,
+            "columnNames": [
+              "identityKey",
+              "observedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_forecast_identity_observed` ON `${TABLE_NAME}` (`identityKey`, `observedAt`)"
+          },
+          {
+            "name": "idx_v3_forecast_evidence",
+            "unique": true,
+            "columnNames": [
+              "evidenceId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `idx_v3_forecast_evidence` ON `${TABLE_NAME}` (`evidenceId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_evidence_alias",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`aliasId` TEXT NOT NULL, `canonicalEvidenceId` TEXT NOT NULL, `canonicalFingerprint` TEXT NOT NULL, `aliasKind` TEXT NOT NULL, `createdAt` TEXT NOT NULL, PRIMARY KEY(`aliasId`), FOREIGN KEY(`canonicalEvidenceId`) REFERENCES `v3_release_evidence`(`id`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "aliasId",
+            "columnName": "aliasId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalEvidenceId",
+            "columnName": "canonicalEvidenceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalFingerprint",
+            "columnName": "canonicalFingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasKind",
+            "columnName": "aliasKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "aliasId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_alias_canonical_evidence",
+            "unique": false,
+            "columnNames": [
+              "canonicalEvidenceId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_alias_canonical_evidence` ON `${TABLE_NAME}` (`canonicalEvidenceId`)"
+          },
+          {
+            "name": "idx_v3_alias_fingerprint",
+            "unique": false,
+            "columnNames": [
+              "canonicalFingerprint"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_alias_fingerprint` ON `${TABLE_NAME}` (`canonicalFingerprint`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_release_evidence",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "canonicalEvidenceId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_evidence_duplicate_archive",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`originalId` TEXT NOT NULL, `canonicalEvidenceId` TEXT NOT NULL, `canonicalFingerprint` TEXT NOT NULL, `identityKey` TEXT NOT NULL, `sourceType` TEXT NOT NULL, `sourceUrl` TEXT NOT NULL, `sourceHash` TEXT NOT NULL, `parserVersion` TEXT NOT NULL, `observedAt` TEXT NOT NULL, `sourceReportedAt` TEXT, `approximateTime` INTEGER NOT NULL, `siteIdentifierPayload` TEXT, `sourceSeason` INTEGER, `navigationSeason` INTEGER, `installmentPayload` TEXT NOT NULL, `languageTrack` TEXT, `evidenceType` TEXT NOT NULL, `scheduleCondition` TEXT NOT NULL, `confidenceSource` REAL NOT NULL, `confidenceIdentity` REAL NOT NULL, `confidenceInstallment` REAL NOT NULL, `confidenceLanguageTrack` REAL NOT NULL, `confidenceTiming` REAL NOT NULL, `archivedAt` TEXT NOT NULL, PRIMARY KEY(`originalId`), FOREIGN KEY(`canonicalEvidenceId`) REFERENCES `v3_release_evidence`(`id`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "originalId",
+            "columnName": "originalId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalEvidenceId",
+            "columnName": "canonicalEvidenceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalFingerprint",
+            "columnName": "canonicalFingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceType",
+            "columnName": "sourceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceUrl",
+            "columnName": "sourceUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceHash",
+            "columnName": "sourceHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceReportedAt",
+            "columnName": "sourceReportedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "approximateTime",
+            "columnName": "approximateTime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "siteIdentifierPayload",
+            "columnName": "siteIdentifierPayload",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceSeason",
+            "columnName": "sourceSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "navigationSeason",
+            "columnName": "navigationSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "installmentPayload",
+            "columnName": "installmentPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "languageTrack",
+            "columnName": "languageTrack",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "evidenceType",
+            "columnName": "evidenceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduleCondition",
+            "columnName": "scheduleCondition",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceSource",
+            "columnName": "confidenceSource",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceIdentity",
+            "columnName": "confidenceIdentity",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceInstallment",
+            "columnName": "confidenceInstallment",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceLanguageTrack",
+            "columnName": "confidenceLanguageTrack",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceTiming",
+            "columnName": "confidenceTiming",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archivedAt",
+            "columnName": "archivedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "originalId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_evidence_archive_canonical",
+            "unique": false,
+            "columnNames": [
+              "canonicalEvidenceId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_evidence_archive_canonical` ON `${TABLE_NAME}` (`canonicalEvidenceId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_release_evidence",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "canonicalEvidenceId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_forecast_revision_archive",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`originalRevisionId` INTEGER NOT NULL, `canonicalRevisionId` INTEGER NOT NULL, `identityKey` TEXT NOT NULL, `evidenceId` TEXT NOT NULL, `forecastAt` TEXT NOT NULL, `observedAt` TEXT NOT NULL, `approximateTime` INTEGER NOT NULL, `sourceHash` TEXT NOT NULL, `parserVersion` TEXT NOT NULL, `archivedAt` TEXT NOT NULL, PRIMARY KEY(`originalRevisionId`), FOREIGN KEY(`canonicalRevisionId`) REFERENCES `v3_forecast_revision`(`revisionId`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "originalRevisionId",
+            "columnName": "originalRevisionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalRevisionId",
+            "columnName": "canonicalRevisionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "identityKey",
+            "columnName": "identityKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "evidenceId",
+            "columnName": "evidenceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forecastAt",
+            "columnName": "forecastAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "approximateTime",
+            "columnName": "approximateTime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceHash",
+            "columnName": "sourceHash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archivedAt",
+            "columnName": "archivedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "originalRevisionId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_forecast_archive_canonical",
+            "unique": false,
+            "columnNames": [
+              "canonicalRevisionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_forecast_archive_canonical` ON `${TABLE_NAME}` (`canonicalRevisionId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_forecast_revision",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "canonicalRevisionId"
+            ],
+            "referencedColumns": [
+              "revisionId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_observation_cycle",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`cycleId` TEXT NOT NULL, `commitSequence` INTEGER NOT NULL, `scopeId` TEXT NOT NULL, `policyVersion` INTEGER NOT NULL, `policyPayload` TEXT NOT NULL, `startedAt` TEXT NOT NULL, `completedAt` TEXT NOT NULL, `completeness` TEXT NOT NULL, `requestDigest` TEXT NOT NULL, PRIMARY KEY(`cycleId`))",
+        "fields": [
+          {
+            "fieldPath": "cycleId",
+            "columnName": "cycleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "commitSequence",
+            "columnName": "commitSequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeId",
+            "columnName": "scopeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "policyVersion",
+            "columnName": "policyVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "policyPayload",
+            "columnName": "policyPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "completedAt",
+            "columnName": "completedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "completeness",
+            "columnName": "completeness",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "requestDigest",
+            "columnName": "requestDigest",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "cycleId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_cycle_sequence",
+            "unique": true,
+            "columnNames": [
+              "commitSequence"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `idx_v3_cycle_sequence` ON `${TABLE_NAME}` (`commitSequence`)"
+          },
+          {
+            "name": "idx_v3_cycle_scope_completion",
+            "unique": false,
+            "columnNames": [
+              "scopeId",
+              "completedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_cycle_scope_completion` ON `${TABLE_NAME}` (`scopeId`, `completedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_cycle_source_observation",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`cycleId` TEXT NOT NULL, `sourceInstanceId` TEXT NOT NULL, `sourceType` TEXT NOT NULL, `target` TEXT NOT NULL, `track` TEXT, `negativeRequired` INTEGER NOT NULL, `result` TEXT NOT NULL, `health` TEXT NOT NULL, `coverage` TEXT NOT NULL, `presence` TEXT NOT NULL, `observedAt` TEXT, `supersedesEvidenceId` TEXT, PRIMARY KEY(`cycleId`, `sourceInstanceId`), FOREIGN KEY(`cycleId`) REFERENCES `v3_observation_cycle`(`cycleId`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "cycleId",
+            "columnName": "cycleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceInstanceId",
+            "columnName": "sourceInstanceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceType",
+            "columnName": "sourceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "target",
+            "columnName": "target",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "track",
+            "columnName": "track",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "negativeRequired",
+            "columnName": "negativeRequired",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "result",
+            "columnName": "result",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "health",
+            "columnName": "health",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coverage",
+            "columnName": "coverage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "presence",
+            "columnName": "presence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "supersedesEvidenceId",
+            "columnName": "supersedesEvidenceId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "cycleId",
+            "sourceInstanceId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_source_target_cycle",
+            "unique": false,
+            "columnNames": [
+              "target",
+              "cycleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_source_target_cycle` ON `${TABLE_NAME}` (`target`, `cycleId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_observation_cycle",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "cycleId"
+            ],
+            "referencedColumns": [
+              "cycleId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_cycle_evidence_receipt",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`cycleId` TEXT NOT NULL, `sourceInstanceId` TEXT NOT NULL, `canonicalEvidenceId` TEXT NOT NULL, `projectionKey` TEXT NOT NULL, PRIMARY KEY(`cycleId`, `sourceInstanceId`, `canonicalEvidenceId`), FOREIGN KEY(`cycleId`, `sourceInstanceId`) REFERENCES `v3_cycle_source_observation`(`cycleId`, `sourceInstanceId`) ON UPDATE RESTRICT ON DELETE RESTRICT , FOREIGN KEY(`canonicalEvidenceId`) REFERENCES `v3_release_evidence`(`id`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "cycleId",
+            "columnName": "cycleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceInstanceId",
+            "columnName": "sourceInstanceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalEvidenceId",
+            "columnName": "canonicalEvidenceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "projectionKey",
+            "columnName": "projectionKey",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "cycleId",
+            "sourceInstanceId",
+            "canonicalEvidenceId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_receipt_evidence",
+            "unique": false,
+            "columnNames": [
+              "canonicalEvidenceId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_receipt_evidence` ON `${TABLE_NAME}` (`canonicalEvidenceId`)"
+          },
+          {
+            "name": "idx_v3_receipt_projection_cycle",
+            "unique": false,
+            "columnNames": [
+              "projectionKey",
+              "cycleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_receipt_projection_cycle` ON `${TABLE_NAME}` (`projectionKey`, `cycleId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_cycle_source_observation",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "cycleId",
+              "sourceInstanceId"
+            ],
+            "referencedColumns": [
+              "cycleId",
+              "sourceInstanceId"
+            ]
+          },
+          {
+            "table": "v3_release_evidence",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "canonicalEvidenceId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_reconciliation_event",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`eventId` TEXT NOT NULL, `commitSequence` INTEGER NOT NULL, `eventOrdinal` INTEGER NOT NULL, `kind` TEXT NOT NULL, `payloadVersion` INTEGER NOT NULL, `projectionKey` TEXT NOT NULL, `partialEvidenceId` TEXT, `fromKey` TEXT, `toKey` TEXT, `causeCycleId` TEXT, `policyVersion` INTEGER NOT NULL, `beforeRevision` INTEGER NOT NULL, `afterRevision` INTEGER NOT NULL, `payload` TEXT NOT NULL, `resolutionActor` TEXT, `resolutionReason` TEXT, PRIMARY KEY(`eventId`))",
+        "fields": [
+          {
+            "fieldPath": "eventId",
+            "columnName": "eventId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "commitSequence",
+            "columnName": "commitSequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventOrdinal",
+            "columnName": "eventOrdinal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadVersion",
+            "columnName": "payloadVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "projectionKey",
+            "columnName": "projectionKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "partialEvidenceId",
+            "columnName": "partialEvidenceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fromKey",
+            "columnName": "fromKey",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "toKey",
+            "columnName": "toKey",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "causeCycleId",
+            "columnName": "causeCycleId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "policyVersion",
+            "columnName": "policyVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "beforeRevision",
+            "columnName": "beforeRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "afterRevision",
+            "columnName": "afterRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resolutionActor",
+            "columnName": "resolutionActor",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "resolutionReason",
+            "columnName": "resolutionReason",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "eventId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_event_order",
+            "unique": true,
+            "columnNames": [
+              "commitSequence",
+              "eventOrdinal"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `idx_v3_event_order` ON `${TABLE_NAME}` (`commitSequence`, `eventOrdinal`)"
+          },
+          {
+            "name": "idx_v3_event_projection",
+            "unique": false,
+            "columnNames": [
+              "projectionKey",
+              "commitSequence",
+              "eventOrdinal"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_event_projection` ON `${TABLE_NAME}` (`projectionKey`, `commitSequence`, `eventOrdinal`)"
+          },
+          {
+            "name": "idx_v3_event_partial",
+            "unique": false,
+            "columnNames": [
+              "partialEvidenceId",
+              "commitSequence"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_event_partial` ON `${TABLE_NAME}` (`partialEvidenceId`, `commitSequence`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_canonical_release_projection",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`projectionKey` TEXT NOT NULL, `bucketKey` TEXT NOT NULL, `underlyingPhase` TEXT NOT NULL, `phase` TEXT NOT NULL, `authority` TEXT NOT NULL, `scheduleCondition` TEXT NOT NULL, `scheduleEvidenceId` TEXT, `releaseAt` TEXT, `forecastAt` TEXT, `forecastEvidenceId` TEXT, `bindingKey` TEXT, `conflictIdsPayload` TEXT NOT NULL, `revision` INTEGER NOT NULL, `lastAppliedSequence` INTEGER NOT NULL, `absenceCount` INTEGER NOT NULL, `lastAbsenceAt` TEXT, `expectationEvidenceId` TEXT, `navigationPayload` TEXT NOT NULL, `latestCompletedAt` TEXT, PRIMARY KEY(`projectionKey`))",
+        "fields": [
+          {
+            "fieldPath": "projectionKey",
+            "columnName": "projectionKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bucketKey",
+            "columnName": "bucketKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "underlyingPhase",
+            "columnName": "underlyingPhase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phase",
+            "columnName": "phase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authority",
+            "columnName": "authority",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduleCondition",
+            "columnName": "scheduleCondition",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduleEvidenceId",
+            "columnName": "scheduleEvidenceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "releaseAt",
+            "columnName": "releaseAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "forecastAt",
+            "columnName": "forecastAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "forecastEvidenceId",
+            "columnName": "forecastEvidenceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bindingKey",
+            "columnName": "bindingKey",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "conflictIdsPayload",
+            "columnName": "conflictIdsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAppliedSequence",
+            "columnName": "lastAppliedSequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "absenceCount",
+            "columnName": "absenceCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAbsenceAt",
+            "columnName": "lastAbsenceAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "expectationEvidenceId",
+            "columnName": "expectationEvidenceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "navigationPayload",
+            "columnName": "navigationPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latestCompletedAt",
+            "columnName": "latestCompletedAt",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "projectionKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_canonical_phase_authority",
+            "unique": false,
+            "columnNames": [
+              "phase",
+              "authority"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_canonical_phase_authority` ON `${TABLE_NAME}` (`phase`, `authority`)"
+          },
+          {
+            "name": "idx_v3_canonical_bucket",
+            "unique": false,
+            "columnNames": [
+              "bucketKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_canonical_bucket` ON `${TABLE_NAME}` (`bucketKey`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_poll_generation",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`generationId` TEXT NOT NULL, `scopeId` TEXT NOT NULL, `ownerToken` TEXT NOT NULL, `processEpoch` TEXT NOT NULL, `policyVersion` INTEGER NOT NULL, `startedAt` TEXT NOT NULL, `deadlineAt` TEXT NOT NULL, `completedAt` TEXT, `state` TEXT NOT NULL, `manifestVersion` INTEGER NOT NULL, `manifestPayload` TEXT NOT NULL, `manifestDigest` TEXT NOT NULL, `directUrlCount` INTEGER NOT NULL, `directReserved` INTEGER NOT NULL, `listReserved` INTEGER NOT NULL, `outcome` TEXT, `reason` TEXT, `cycleId` TEXT, PRIMARY KEY(`generationId`), FOREIGN KEY(`cycleId`) REFERENCES `v3_observation_cycle`(`cycleId`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "generationId",
+            "columnName": "generationId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeId",
+            "columnName": "scopeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ownerToken",
+            "columnName": "ownerToken",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "processEpoch",
+            "columnName": "processEpoch",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "policyVersion",
+            "columnName": "policyVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deadlineAt",
+            "columnName": "deadlineAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "completedAt",
+            "columnName": "completedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "manifestVersion",
+            "columnName": "manifestVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "manifestPayload",
+            "columnName": "manifestPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "manifestDigest",
+            "columnName": "manifestDigest",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "directUrlCount",
+            "columnName": "directUrlCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "directReserved",
+            "columnName": "directReserved",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "listReserved",
+            "columnName": "listReserved",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outcome",
+            "columnName": "outcome",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cycleId",
+            "columnName": "cycleId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "generationId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_poll_generation_scope_state",
+            "unique": false,
+            "columnNames": [
+              "scopeId",
+              "state",
+              "startedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_poll_generation_scope_state` ON `${TABLE_NAME}` (`scopeId`, `state`, `startedAt`)"
+          },
+          {
+            "name": "idx_v3_poll_generation_cycle",
+            "unique": false,
+            "columnNames": [
+              "cycleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_poll_generation_cycle` ON `${TABLE_NAME}` (`cycleId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_observation_cycle",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "cycleId"
+            ],
+            "referencedColumns": [
+              "cycleId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_http_attempt",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`generationId` TEXT NOT NULL, `ordinal` INTEGER NOT NULL, `rootUrl` TEXT NOT NULL, `requestUrl` TEXT NOT NULL, `role` TEXT NOT NULL, `reservedAt` TEXT NOT NULL, `completedAt` TEXT, `outcome` TEXT NOT NULL, `retryAfterSeconds` INTEGER, `elapsedMillis` INTEGER, PRIMARY KEY(`generationId`, `ordinal`), FOREIGN KEY(`generationId`) REFERENCES `v3_poll_generation`(`generationId`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "generationId",
+            "columnName": "generationId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordinal",
+            "columnName": "ordinal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rootUrl",
+            "columnName": "rootUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "requestUrl",
+            "columnName": "requestUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "role",
+            "columnName": "role",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reservedAt",
+            "columnName": "reservedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "completedAt",
+            "columnName": "completedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "outcome",
+            "columnName": "outcome",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retryAfterSeconds",
+            "columnName": "retryAfterSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "elapsedMillis",
+            "columnName": "elapsedMillis",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "generationId",
+            "ordinal"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_http_attempt_root_time",
+            "unique": false,
+            "columnNames": [
+              "rootUrl",
+              "reservedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_http_attempt_root_time` ON `${TABLE_NAME}` (`rootUrl`, `reservedAt`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_poll_generation",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "generationId"
+            ],
+            "referencedColumns": [
+              "generationId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_request_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeKey` TEXT NOT NULL, `firstEligibleAt` TEXT, `lastAttemptAt` TEXT, `lastSuccessAt` TEXT, `failureCount` INTEGER NOT NULL, `nextEligibleAt` TEXT, `lastAppliedGeneration` TEXT, `lastAppliedOrdinal` INTEGER, `activeGenerationId` TEXT, `policyVersion` INTEGER NOT NULL, PRIMARY KEY(`scopeKey`), FOREIGN KEY(`activeGenerationId`) REFERENCES `v3_poll_generation`(`generationId`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "scopeKey",
+            "columnName": "scopeKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstEligibleAt",
+            "columnName": "firstEligibleAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastAttemptAt",
+            "columnName": "lastAttemptAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastSuccessAt",
+            "columnName": "lastSuccessAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "failureCount",
+            "columnName": "failureCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextEligibleAt",
+            "columnName": "nextEligibleAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastAppliedGeneration",
+            "columnName": "lastAppliedGeneration",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastAppliedOrdinal",
+            "columnName": "lastAppliedOrdinal",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "activeGenerationId",
+            "columnName": "activeGenerationId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "policyVersion",
+            "columnName": "policyVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "scopeKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_request_state_eligible",
+            "unique": false,
+            "columnNames": [
+              "nextEligibleAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_request_state_eligible` ON `${TABLE_NAME}` (`nextEligibleAt`)"
+          },
+          {
+            "name": "idx_v3_request_state_active",
+            "unique": false,
+            "columnNames": [
+              "activeGenerationId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_request_state_active` ON `${TABLE_NAME}` (`activeGenerationId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_poll_generation",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "activeGenerationId"
+            ],
+            "referencedColumns": [
+              "generationId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_shadow_metric",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`generationId` TEXT NOT NULL, `recordedAt` TEXT NOT NULL, `payloadVersion` INTEGER NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`generationId`), FOREIGN KEY(`generationId`) REFERENCES `v3_poll_generation`(`generationId`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "generationId",
+            "columnName": "generationId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordedAt",
+            "columnName": "recordedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadVersion",
+            "columnName": "payloadVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "generationId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_shadow_metric_recorded",
+            "unique": false,
+            "columnNames": [
+              "recordedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_shadow_metric_recorded` ON `${TABLE_NAME}` (`recordedAt`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_poll_generation",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "generationId"
+            ],
+            "referencedColumns": [
+              "generationId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_cycle_provenance",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`cycleId` TEXT NOT NULL, `sourceId` TEXT NOT NULL, `extensionId` TEXT NOT NULL, `publisherId` TEXT NOT NULL, `providerId` TEXT NOT NULL, `commitSequence` INTEGER NOT NULL, `completedAt` TEXT NOT NULL, PRIMARY KEY(`cycleId`), FOREIGN KEY(`cycleId`) REFERENCES `v3_observation_cycle`(`cycleId`) ON UPDATE RESTRICT ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "cycleId",
+            "columnName": "cycleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "extensionId",
+            "columnName": "extensionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publisherId",
+            "columnName": "publisherId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerId",
+            "columnName": "providerId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "commitSequence",
+            "columnName": "commitSequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "completedAt",
+            "columnName": "completedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "cycleId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_provenance_source",
+            "unique": false,
+            "columnNames": [
+              "sourceId",
+              "extensionId",
+              "publisherId",
+              "providerId",
+              "commitSequence"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_provenance_source` ON `${TABLE_NAME}` (`sourceId`, `extensionId`, `publisherId`, `providerId`, `commitSequence`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "v3_observation_cycle",
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT",
+            "columns": [
+              "cycleId"
+            ],
+            "referencedColumns": [
+              "cycleId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "v3_source_projection",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sourceId` TEXT NOT NULL, `extensionId` TEXT NOT NULL, `publisherId` TEXT NOT NULL, `providerId` TEXT NOT NULL, `projectionKey` TEXT NOT NULL, `bucketKey` TEXT NOT NULL, `underlyingPhase` TEXT NOT NULL, `phase` TEXT NOT NULL, `authority` TEXT NOT NULL, `scheduleCondition` TEXT NOT NULL, `scheduleEvidenceId` TEXT, `releaseAt` TEXT, `forecastAt` TEXT, `forecastEvidenceId` TEXT, `bindingKey` TEXT, `conflictIdsPayload` TEXT NOT NULL, `revision` INTEGER NOT NULL, `lastAppliedSequence` INTEGER NOT NULL, `absenceCount` INTEGER NOT NULL, `lastAbsenceAt` TEXT, `expectationEvidenceId` TEXT, `navigationPayload` TEXT NOT NULL, `latestCompletedAt` TEXT, PRIMARY KEY(`sourceId`, `extensionId`, `publisherId`, `providerId`, `projectionKey`))",
+        "fields": [
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "extensionId",
+            "columnName": "extensionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publisherId",
+            "columnName": "publisherId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerId",
+            "columnName": "providerId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "projectionKey",
+            "columnName": "projectionKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bucketKey",
+            "columnName": "bucketKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "underlyingPhase",
+            "columnName": "underlyingPhase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phase",
+            "columnName": "phase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authority",
+            "columnName": "authority",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduleCondition",
+            "columnName": "scheduleCondition",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduleEvidenceId",
+            "columnName": "scheduleEvidenceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "releaseAt",
+            "columnName": "releaseAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "forecastAt",
+            "columnName": "forecastAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "forecastEvidenceId",
+            "columnName": "forecastEvidenceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bindingKey",
+            "columnName": "bindingKey",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "conflictIdsPayload",
+            "columnName": "conflictIdsPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAppliedSequence",
+            "columnName": "lastAppliedSequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "absenceCount",
+            "columnName": "absenceCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAbsenceAt",
+            "columnName": "lastAbsenceAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "expectationEvidenceId",
+            "columnName": "expectationEvidenceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "navigationPayload",
+            "columnName": "navigationPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latestCompletedAt",
+            "columnName": "latestCompletedAt",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sourceId",
+            "extensionId",
+            "publisherId",
+            "providerId",
+            "projectionKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_source_projection_bucket",
+            "unique": false,
+            "columnNames": [
+              "sourceId",
+              "extensionId",
+              "publisherId",
+              "providerId",
+              "bucketKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_source_projection_bucket` ON `${TABLE_NAME}` (`sourceId`, `extensionId`, `publisherId`, `providerId`, `bucketKey`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_source_series_label",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sourceId` TEXT NOT NULL, `extensionId` TEXT NOT NULL, `publisherId` TEXT NOT NULL, `providerId` TEXT NOT NULL, `providerSeriesKey` TEXT NOT NULL, `title` TEXT NOT NULL, `titleNormalized` TEXT NOT NULL, `aliasesPayload` TEXT NOT NULL, `firstSeenAt` TEXT NOT NULL, `lastSeenAt` TEXT NOT NULL, PRIMARY KEY(`sourceId`, `extensionId`, `publisherId`, `providerId`, `providerSeriesKey`))",
+        "fields": [
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "extensionId",
+            "columnName": "extensionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publisherId",
+            "columnName": "publisherId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerId",
+            "columnName": "providerId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerSeriesKey",
+            "columnName": "providerSeriesKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titleNormalized",
+            "columnName": "titleNormalized",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasesPayload",
+            "columnName": "aliasesPayload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstSeenAt",
+            "columnName": "firstSeenAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSeenAt",
+            "columnName": "lastSeenAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sourceId",
+            "extensionId",
+            "publisherId",
+            "providerId",
+            "providerSeriesKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_label_title",
+            "unique": false,
+            "columnNames": [
+              "sourceId",
+              "extensionId",
+              "publisherId",
+              "providerId",
+              "titleNormalized"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_label_title` ON `${TABLE_NAME}` (`sourceId`, `extensionId`, `publisherId`, `providerId`, `titleNormalized`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_source_mapping",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sourceId` TEXT NOT NULL, `extensionId` TEXT NOT NULL, `publisherId` TEXT NOT NULL, `providerId` TEXT NOT NULL, `mappingSubjectKey` TEXT NOT NULL, `externalProvider` TEXT NOT NULL, `seriesStableKey` TEXT NOT NULL, `siteSlug` TEXT NOT NULL, `subjectType` TEXT NOT NULL, `navigationSeason` INTEGER, `filmNumber` INTEGER, `externalId` TEXT, `mappingSource` TEXT NOT NULL, `mappingStatus` TEXT NOT NULL, `confidence` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `validatedAt` TEXT, `staleAt` TEXT, `provenance` TEXT NOT NULL, `parserVersion` TEXT, `revision` INTEGER NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`sourceId`, `extensionId`, `publisherId`, `providerId`, `mappingSubjectKey`, `externalProvider`))",
+        "fields": [
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "extensionId",
+            "columnName": "extensionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publisherId",
+            "columnName": "publisherId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerId",
+            "columnName": "providerId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mappingSubjectKey",
+            "columnName": "mappingSubjectKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "externalProvider",
+            "columnName": "externalProvider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seriesStableKey",
+            "columnName": "seriesStableKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "siteSlug",
+            "columnName": "siteSlug",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subjectType",
+            "columnName": "subjectType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "navigationSeason",
+            "columnName": "navigationSeason",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "filmNumber",
+            "columnName": "filmNumber",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "externalId",
+            "columnName": "externalId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mappingSource",
+            "columnName": "mappingSource",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mappingStatus",
+            "columnName": "mappingStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "validatedAt",
+            "columnName": "validatedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "staleAt",
+            "columnName": "staleAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "provenance",
+            "columnName": "provenance",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parserVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sourceId",
+            "extensionId",
+            "publisherId",
+            "providerId",
+            "mappingSubjectKey",
+            "externalProvider"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_v3_source_mapping_slug",
+            "unique": false,
+            "columnNames": [
+              "sourceId",
+              "extensionId",
+              "publisherId",
+              "providerId",
+              "siteSlug"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_source_mapping_slug` ON `${TABLE_NAME}` (`sourceId`, `extensionId`, `publisherId`, `providerId`, `siteSlug`)"
+          },
+          {
+            "name": "idx_v3_source_mapping_target",
+            "unique": false,
+            "columnNames": [
+              "externalProvider",
+              "externalId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_v3_source_mapping_target` ON `${TABLE_NAME}` (`externalProvider`, `externalId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "v3_mapping_fence",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`entryKind` TEXT NOT NULL, `entryKey` TEXT NOT NULL, `epoch` INTEGER NOT NULL, `changedAt` TEXT NOT NULL, PRIMARY KEY(`entryKind`, `entryKey`))",
+        "fields": [
+          {
+            "fieldPath": "entryKind",
+            "columnName": "entryKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryKey",
+            "columnName": "entryKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "epoch",
+            "columnName": "epoch",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "changedAt",
+            "columnName": "changedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "entryKind",
+            "entryKey"
+          ]
+        }
+      },
+      {
+        "tableName": "v3_mapping_action",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`token` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `scopeKind` TEXT NOT NULL, `payload` TEXT NOT NULL, `entryCount` INTEGER NOT NULL, `consumedAt` TEXT, PRIMARY KEY(`token`))",
+        "fields": [
+          {
+            "fieldPath": "token",
+            "columnName": "token",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeKind",
+            "columnName": "scopeKind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryCount",
+            "columnName": "entryCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "consumedAt",
+            "columnName": "consumedAt",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "token"
+          ]
+        }
+      },
+      {
+        "tableName": "v3_mapping_action_entry",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`token` TEXT NOT NULL, `ordinal` INTEGER NOT NULL, `entryId` TEXT NOT NULL, `revision` TEXT NOT NULL, PRIMARY KEY(`token`, `ordinal`))",
+        "fields": [
+          {
+            "fieldPath": "token",
+            "columnName": "token",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordinal",
+            "columnName": "ordinal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryId",
+            "columnName": "entryId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "token",
+            "ordinal"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a7df68b0b21c5e83ea5516baf3a90a73')"
+    ]
+  }
+}
