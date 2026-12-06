@@ -1,0 +1,20 @@
+[package]
+name = "arex-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+description = "Runs AREX extensions outside the APK with the app's Wasmtime profile and limits."
+
+[[bin]]
+name = "arex"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "=1.0.104"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+wasmtime = { version = "=48.0.3", default-features = false, features = ["runtime", "cranelift", "std", "anyhow"] }
+
+[workspace]
