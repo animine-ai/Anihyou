@@ -3,3 +3,5 @@
 /host-app/src/main/res/raw/ep02_test_ca.pem
 /host-app/build/
 /native/target/
+/results/
+/native-out/
