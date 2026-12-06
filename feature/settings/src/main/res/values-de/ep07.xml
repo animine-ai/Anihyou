@@ -100,6 +100,7 @@
     <string name="extension_center_unavailable_message">Dieser Build hat keine geprüfte Quellenidentität, Erweiterungen lassen sich deshalb nicht hinzufügen, installieren oder aktualisieren. Lokale Daten bleiben und können entfernt werden.</string>
     <string name="extension_provider_move_up">%1$s nach oben verschieben</string>
     <string name="extension_provider_move_down">%1$s nach unten verschieben</string>
+    <string name="extension_manage_extensions_title">Erweiterungen</string>
     <string name="extension_manage_active_title">Installiert</string>
     <string name="extension_manage_available_title">Verfügbare Erweiterungen</string>
     <string name="extension_manage_technical_title">Technische Angaben</string>
@@ -130,7 +131,7 @@
     <string name="extension_provider_prefer">%1$s bevorzugen</string>
     <string name="extension_provider_unprefer">Präferenz für %1$s entfernen</string>
     <string name="extension_provider_visibility">Anbieter anzeigen: %1$s</string>
-    <string name="extension_manage_search">Extensions suchen</string>
+    <string name="extension_manage_search">Erweiterungen suchen</string>
     <string name="extension_manage_no_results">Keine Treffer für „%1$s“</string>
     <string name="extension_repository_actions">Repository-Aktionen</string>
     <string name="extension_capability_calendar">Kalender</string>

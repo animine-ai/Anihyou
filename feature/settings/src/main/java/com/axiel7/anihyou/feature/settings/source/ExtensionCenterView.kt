@@ -161,10 +161,8 @@ fun ExtensionCenterPageView(pageId: String) {
     LaunchedEffect(state.sources, state.productPolicy.generation) {
         if (page == ExtensionCenterPage.DIAGNOSTICS) model.refreshDiagnostics()
     }
-    var query by rememberSaveable { mutableStateOf("") }
-    val pinned: (@Composable () -> Unit)? = if (page == ExtensionCenterPage.MANAGE) {
-        { ExtensionSearchField(query) { query = it } }
-    } else null
+    // The extension search sits under the Extensions heading of the page itself, not pinned above the overview.
+    val pinned: (@Composable () -> Unit)? = null
     // Pull-to-refresh asks what the page shows: the repositories on the management page, a release run on the data pages.
     val refresh: PageRefresh? = when (page) {
         ExtensionCenterPage.MANAGE -> PageRefresh(state.refreshingSources, model::refreshAllSources)
@@ -185,7 +183,7 @@ fun ExtensionCenterPageView(pageId: String) {
         }
         when (page) {
             ExtensionCenterPage.MATCHING -> Unit // Handled by the settings-only route above.
-            ExtensionCenterPage.MANAGE -> ExtensionSourcesSettingsSection(state, model, pinnedQuery = query)
+            ExtensionCenterPage.MANAGE -> ExtensionSourcesSettingsSection(state, model)
             ExtensionCenterPage.SOURCE -> ExtensionDataSourcePreferences(state, model)
             ExtensionCenterPage.PROVIDERS -> ExtensionProviderDisplay(state, model)
             ExtensionCenterPage.STATISTICS -> ExtensionStatistics(state, model::refreshReleasesNow)

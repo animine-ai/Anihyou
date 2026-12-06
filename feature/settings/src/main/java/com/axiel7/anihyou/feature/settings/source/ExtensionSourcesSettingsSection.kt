@@ -101,20 +101,9 @@ fun ExtensionSourcesSettingsSection(
         ),
     )
     val available = entries.filter { it.second.installedDigest == null }.sortedBy { it.second.displayName.lowercase() }
-    if (pinnedQuery == null) ExtensionSearchField(ownQuery) { ownQuery = it }
     if (uiState.actionFailed) ActionFailedBanner(event::clearActionFailure)
-    if (query.isBlank() && all.any { it.second.installedDigest != null }) ExtensionOverviewCard(uiState, event)
-    if (active.isNotEmpty()) {
-        PreferencesTitle(stringResource(R.string.extension_manage_active_title))
-        ExtensionCards(active, uiState, event, activeKey)
-    }
-    if (available.isNotEmpty()) {
-        PreferencesTitle(stringResource(R.string.extension_manage_available_title))
-        ExtensionCards(available, uiState, event, activeKey)
-    }
-    if (query.isNotBlank() && entries.isEmpty()) Text(stringResource(R.string.extension_manage_no_results, query.trim()),
-        modifier = Modifier.padding(24.dp).testTag("extensions-no-results"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    // The repositories come last: they are set up once, the extensions above are what is used.
+    if (all.any { it.second.installedDigest != null }) ExtensionOverviewCard(uiState, event)
+    // The repositories right below the overview: they say where the extensions come from, and their + is easy to find.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             PreferencesTitle(stringResource(if (all.isEmpty()) R.string.extension_sources_title else R.string.extension_sources_repositories))
@@ -130,6 +119,21 @@ fun ExtensionSourcesSettingsSection(
         ExtensionSourceCard(source, uiState.busySourceIds, uiState.trustAvailable, event,
             shape = preferenceShape(index, uiState.sources.size))
     }
+    // The extensions with their own search under their heading: it filters this list and nothing above it.
+    if (all.isNotEmpty()) {
+        PreferencesTitle(stringResource(R.string.extension_manage_extensions_title))
+        if (pinnedQuery == null && all.size > 1) ExtensionSearchField(ownQuery) { ownQuery = it }
+    }
+    if (active.isNotEmpty()) {
+        SubsectionLabel(stringResource(R.string.extension_manage_active_title))
+        ExtensionCards(active, uiState, event, activeKey)
+    }
+    if (available.isNotEmpty()) {
+        SubsectionLabel(stringResource(R.string.extension_manage_available_title))
+        ExtensionCards(available, uiState, event, activeKey)
+    }
+    if (query.isNotBlank() && entries.isEmpty()) Text(stringResource(R.string.extension_manage_no_results, query.trim()),
+        modifier = Modifier.padding(24.dp).testTag("extensions-no-results"), color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(16.dp))
     if (showAdd) AlertDialog(onDismissRequest = { if (!uiState.isAdding) showAdd = false },
         modifier = Modifier.testTag("extension-source-add-dialog"),
@@ -235,6 +239,13 @@ private fun ExtensionOverviewCard(uiState: ExtensionSourcesUiState, event: Exten
 /** Something the user should look at: an update, a failed update, a withdrawn or unusable package. */
 internal fun SourceExtension.needsAttention(): Boolean =
     updateAvailable || revoked || lastUpdateFailure != null || (installedDigest != null && !installedUsable)
+
+/** A lighter label inside a section, for its groups (installed, available). */
+@Composable
+private fun SubsectionLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 6.dp))
+}
 
 /** The extension search: one pill, always at the same place whatever the sources below it do. */
 @Composable
