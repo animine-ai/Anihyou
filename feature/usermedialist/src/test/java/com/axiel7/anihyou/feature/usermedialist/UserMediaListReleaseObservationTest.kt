@@ -155,6 +155,7 @@ class UserMediaListReleaseObservationTest {
             every { it.userId } returns account
             every { it.titleLanguage } returns emptyFlow()
             every { it.scoreFormat } returns emptyFlow()
+            every { it.scoreSteps } returns emptyFlow()
             every { it.showLowPriority } returns emptyFlow()
             every { it.watchSections } returns emptyFlow()
             every { it.listAnimations } returns emptyFlow()

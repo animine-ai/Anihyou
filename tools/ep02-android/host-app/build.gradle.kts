@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "de.kiyori.ep02"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     defaultConfig {
         applicationId = "de.kiyori.ep02"

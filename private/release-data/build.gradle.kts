@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.axiel7.anihyou.release.data"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     defaultConfig {
         minSdk = libs.versions.android.minSdk.get().toInt()

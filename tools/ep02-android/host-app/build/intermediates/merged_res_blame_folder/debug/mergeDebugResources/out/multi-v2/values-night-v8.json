@@ -1,0 +1,55 @@
+{
+    "logs": [
+        {
+            "outputFile": "de.kiyori.ep02.ep02-runtime-app-mergeDebugResources-8:/values-night-v8/values-night-v8.xml",
+            "map": [
+                {
+                    "source": "/root/.gradle/caches/9.9.3/transforms/e3bc280fd0148121780f171019a50962/transformed/appcompat-1.8.0/res/values-night-v8/values-night-v8.xml",
+                    "from": {
+                        "startLines": "2,3,4,5,6,7,8,9",
+                        "startColumns": "4,4,4,4,4,4,4,4",
+                        "startOffsets": "55,125,209,293,389,491,593,687",
+                        "endColumns": "69,83,83,95,101,101,93,88",
+                        "endOffsets": "120,204,288,384,486,588,682,771"
+                    },
+                    "to": {
+                        "startLines": "8,9,10,11,12,13,14,15",
+                        "startColumns": "4,4,4,4,4,4,4,4",
+                        "startOffsets": "346,416,500,584,680,782,884,978",
+                        "endColumns": "69,83,83,95,101,101,93,88",
+                        "endOffsets": "411,495,579,675,777,879,973,1062"
+                    }
+                },
+                {
+                    "source": "/home/user/Anihyou/core/resources/build/intermediates/packaged_res/debug/packageDebugResources/values-night-v8/values-night-v8.xml",
+                    "from": {
+                        "startLines": "2,3,4",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,108,150",
+                        "endColumns": "52,41,50",
+                        "endOffsets": "103,145,196"
+                    }
+                },
+                {
+                    "source": "/root/.gradle/caches/9.9.3/transforms/242eaf48a65dad1d568616ddd3dcd534/transformed/core-splashscreen-1.2.0/res/values-night-v8/values-night-v8.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "4",
+                        "endColumns": "12",
+                        "endOffsets": "195"
+                    },
+                    "to": {
+                        "startLines": "5",
+                        "startColumns": "4",
+                        "startOffsets": "201",
+                        "endLines": "7",
+                        "endColumns": "12",
+                        "endOffsets": "341"
+                    }
+                }
+            ]
+        }
+    ]
+}
