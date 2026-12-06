@@ -404,7 +404,7 @@ internal fun CalendarWeekDayView(
                         },
                         subtitle2 = {
                             val genres = item?.genres.orEmpty().filterNotNull().take(3)
-                            val score = item?.averageScore
+                            val score = item?.weightedScore
                             if (score != null || genres.isNotEmpty()) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -434,7 +434,7 @@ internal fun CalendarWeekDayView(
                         releasePresentations = row.releasePresentations,
                         blurImage = blur,
                         imageUrl = item?.coverImage?.large,
-                        score = item?.averageScore,
+                        score = item?.weightedScore,
                         status = item?.mediaListEntry?.basicMediaListEntry?.status,
                         onClick = onClick,
                         onLongClick = onLongClick,

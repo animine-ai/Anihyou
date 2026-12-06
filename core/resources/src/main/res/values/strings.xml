@@ -77,7 +77,7 @@
     <string name="not_yet_released">Not yet released</string>
     <string name="cancelled">Cancelled</string>
     <string name="hiatus">Hiatus</string>
-    <string name="average_score">Average score</string>
+    <string name="weighted_score">Weighted Score</string>
     <string name="popularity">Popularity</string>
     <string name="favorites">Favorites</string>
     <string name="episode_in_time">Ep %d in %s</string>
@@ -178,6 +178,7 @@
     <string name="birthday">Birthday</string>
     <string name="death">Death</string>
     <string name="age">Age</string>
+    <string name="height">Height</string>
     <string name="gender">Gender</string>
     <string name="blood_type">Blood type</string>
     <string name="years_active">Years active</string>
@@ -870,4 +871,7 @@
     <string name="extension_update_failed_text">%1$s %2$s could not be installed. Open the extension settings to see why.</string>
     <string name="tracker_permission_label">Read anime tracker data</string>
     <string name="tracker_permission_desc">Allow reading your locally cached watching list, progress and next episode times. No account credentials or network refresh are shared.</string>
+    <string name="variables">Variables</string>
+    <string name="image_downloading">Downloading image…</string>
+    <string name="image_download_title">Image</string>
 </resources>

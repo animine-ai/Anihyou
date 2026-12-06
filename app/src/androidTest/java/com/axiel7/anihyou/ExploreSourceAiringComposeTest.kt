@@ -109,7 +109,7 @@ class ExploreSourceAiringComposeTest {
             isAdult = false, title = exampleBasicMediaDetails.title!!.copy(userPreferred = "Mapped Anime $id")),
         status = MediaStatus.RELEASING, coverImage = cover?.let {
             ExploreMedia.CoverImage(__typename = "MediaCoverImage", large = it, color = null)
-        }, popularity = 1, bannerImage = null, averageScore = null, genres = emptyList(),
+        }, popularity = 1, bannerImage = null, weightedScore = null, genres = emptyList(),
         mediaListEntry = if (listed) ExploreMedia.MediaListEntry(__typename = "MediaList", id = id,
             mediaId = id, basicMediaListEntry = exampleBasicMediaListEntry.copy(mediaId = id)) else null,
         nextAiringEpisode = null,

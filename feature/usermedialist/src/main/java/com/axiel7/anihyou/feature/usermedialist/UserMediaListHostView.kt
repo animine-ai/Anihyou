@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.axiel7.anihyou.core.common.utils.DateUtils
+import com.axiel7.anihyou.core.model.ListStyle
 import com.axiel7.anihyou.core.model.NovelTab
 import com.axiel7.anihyou.core.model.media.CountryOfOrigin
 import com.axiel7.anihyou.core.model.media.MediaFormatLocalizable
@@ -133,6 +134,8 @@ private fun UserMediaListHostContent(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val snackbarManager = rememberSnackbarManager(scope)
+
+    val isGrid = uiState.listStyle == ListStyle.GRID || !isCompactScreen
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
     val scrollBehavior = rememberFollowListScrollBehavior()
@@ -167,6 +170,7 @@ private fun UserMediaListHostContent(
         SetScoreDialog(
             onDismiss = { event?.toggleScoreDialog(false) },
             onConfirm = { event?.setScore(it) },
+            increments = uiState.scoreStep,
         )
     }
 
@@ -215,8 +219,8 @@ private fun UserMediaListHostContent(
                 showListsSheet = { showListsSheet = true },
                 scrollToTop = {
                     scope.launch {
-                        listState.animateScrollToItem(0)
-                        gridState.animateScrollToItem(0)
+                        if (isGrid) gridState.animateScrollToItem(0)
+                        else listState.animateScrollToItem(0)
                     }
                 }
             )
@@ -225,9 +229,14 @@ private fun UserMediaListHostContent(
         contentWindowInsets = if (!uiState.isMyList) WindowInsets.systemBars
         else WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
     ) { padding ->
-        val isScrolled by remember {
+        // The header shades as soon as either style has scrolled, the grid as well as the list.
+        val isScrolled by remember(isGrid) {
             derivedStateOf {
-                listState.firstVisibleItemIndex > 1 || listState.firstVisibleItemScrollOffset > 1
+                if (isGrid) {
+                    gridState.firstVisibleItemIndex > 1 || gridState.firstVisibleItemScrollOffset > 1
+                } else {
+                    listState.firstVisibleItemIndex > 1 || listState.firstVisibleItemScrollOffset > 1
+                }
             }
         }
 

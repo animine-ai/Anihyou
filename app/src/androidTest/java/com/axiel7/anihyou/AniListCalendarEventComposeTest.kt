@@ -42,7 +42,7 @@ class AniListCalendarEventComposeTest {
             __typename = "Media", id = id, basicMediaDetails = exampleBasicMediaDetails.copy(id = id,
                 title = exampleBasicMediaDetails.title!!.copy(userPreferred = title)),
             status = MediaStatus.RELEASING, coverImage = null, popularity = 1, bannerImage = null,
-            averageScore = null, genres = emptyList(), mediaListEntry = null, nextAiringEpisode = null,
+            weightedScore = null, genres = emptyList(), mediaListEntry = null, nextAiringEpisode = null,
         )
         fun events(prefix: String, firstId: Int, at: Instant) = (1..12).map { n ->
             CalendarAiringEvent(firstId + n, 1, at.epochSecond.toInt(), media(firstId + n, "$prefix $n"))
@@ -73,7 +73,7 @@ class AniListCalendarEventComposeTest {
         __typename = "Media", id = id, basicMediaDetails = exampleBasicMediaDetails.copy(id = id,
             title = exampleBasicMediaDetails.title!!.copy(userPreferred = title)),
         status = MediaStatus.RELEASING, coverImage = null, popularity = 1, bannerImage = null,
-        averageScore = null, genres = emptyList(), mediaListEntry = null,
+        weightedScore = null, genres = emptyList(), mediaListEntry = null,
         nextAiringEpisode = ExploreMedia.NextAiringEpisode(__typename = "AiringSchedule", id = id + 1000,
             episode = 3, airingAt = nextTime, timeUntilAiring = 604800),
     )
@@ -133,7 +133,7 @@ class AniListCalendarEventComposeTest {
             __typename = "Media", id = id, basicMediaDetails = exampleBasicMediaDetails.copy(id = id,
                 title = exampleBasicMediaDetails.title!!.copy(userPreferred = title)),
             status = MediaStatus.RELEASING, coverImage = null, popularity = 1, bannerImage = null,
-            averageScore = null, genres = emptyList(), mediaListEntry = null,
+            weightedScore = null, genres = emptyList(), mediaListEntry = null,
             nextAiringEpisode = ExploreMedia.NextAiringEpisode(__typename = "AiringSchedule", id = id + 1000,
                 episode = 3, airingAt = nextTime, timeUntilAiring = 604800),
         )

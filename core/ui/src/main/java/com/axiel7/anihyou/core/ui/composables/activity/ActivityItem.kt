@@ -30,12 +30,12 @@ import com.axiel7.anihyou.core.resources.R
 import com.axiel7.anihyou.core.ui.composables.common.CommentIconButton
 import com.axiel7.anihyou.core.ui.composables.common.FavoriteIconButton
 import com.axiel7.anihyou.core.ui.composables.common.IconButtonWithMenu
+import com.axiel7.anihyou.core.ui.composables.common.TimestampText
 import com.axiel7.anihyou.core.ui.composables.defaultPlaceholder
 import com.axiel7.anihyou.core.ui.composables.markdown.DefaultMarkdownText
 import com.axiel7.anihyou.core.ui.composables.media.MediaPoster
 import com.axiel7.anihyou.core.ui.composables.person.PersonItemSmall
 import com.axiel7.anihyou.core.ui.theme.AniHyouTheme
-import com.axiel7.anihyou.core.ui.utils.ComposeDateUtils.dateToRelativeText
 
 const val ACTIVITY_IMAGE_WIDTH = 48
 const val ACTIVITY_IMAGE_HEIGHT = 64
@@ -48,6 +48,7 @@ fun ActivityItem(
     replyCount: Int,
     likeCount: Int,
     isLiked: Boolean?,
+    isMine: Boolean,
     modifier: Modifier = Modifier,
     blurImage: Boolean = false,
     imageUrl: String? = null,
@@ -99,8 +100,8 @@ fun ActivityItem(
                         textStyle = MaterialTheme.typography.labelLarge,
                         onClick = onClickImage
                     )
-                    Text(
-                        text = createdAt.toLong().dateToRelativeText(),
+                    TimestampText(
+                        timestamp = createdAt.toLong(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -123,8 +124,8 @@ fun ActivityItem(
                         maxLines = 3,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text(
-                        text = createdAt.toLong().dateToRelativeText(),
+                    TimestampText(
+                        timestamp = createdAt.toLong(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -136,10 +137,12 @@ fun ActivityItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ActivityMenu(
-                    modifier = Modifier.align(Alignment.Top),
-                    onClickDelete = onClickDelete
-                )
+                if (isMine) {
+                    ActivityMenu(
+                        modifier = Modifier.align(Alignment.Top),
+                        onClickDelete = onClickDelete
+                    )
+                }
                 CommentIconButton(
                     modifier = Modifier.width(78.dp),
                     commentCount = replyCount,
@@ -238,6 +241,7 @@ private fun ActivityItemPreview() {
                     replyCount = 999,
                     likeCount = 999,
                     isLiked = false,
+                    isMine = true,
                     imageUrl = "",
                     modifier = Modifier.padding(8.dp),
                     onClick = {},
@@ -251,6 +255,7 @@ private fun ActivityItemPreview() {
                     replyCount = 999,
                     likeCount = 999,
                     isLiked = false,
+                    isMine = false,
                     username = "thisisaverylongusername",
                     modifier = Modifier.padding(8.dp),
                     onClick = {},

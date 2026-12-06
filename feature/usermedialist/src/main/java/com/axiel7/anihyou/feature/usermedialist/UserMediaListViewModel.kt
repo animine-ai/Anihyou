@@ -233,15 +233,27 @@ class UserMediaListViewModel(
                                     list[index] = newEntry
                                 }
                             }
+                        lists.forEach { (listName, entries) ->
+                            entries.indexOfFirstOrNull { it.mediaId == selectedItem.mediaId }
+                                ?.let { index ->
+                                    val newList = entries.toMutableList()
+                                    newList[index] = entries[index].copy(basicMediaListEntry = newListEntry)
+                                    lists[listName] = newList
+                                }
+                        }
                     } else {
                         list.remove(selectedItem)
+                        lists.forEach { (listName, entries) ->
+                            val newList = entries.toMutableList()
+                            if (newList.remove(selectedItem)) {
+                                lists[listName] = newList
+                            }
+                        }
                     }
                     if (selectedListName != null) {
                         lists[selectedListName] = list
-                        onChangeList(selectedListName)
-                    } else {
-                        publishReleaseMediaIds()
                     }
+                    onChangeList(selectedListName)
                 }
             }
         }
@@ -744,6 +756,12 @@ class UserMediaListViewModel(
             .distinctUntilChanged()
             .onEach { value ->
                 mutableUiState.update { it.copy(translatorApp = value) }
+            }
+            .launchIn(viewModelScope)
+
+        defaultPreferencesRepository.scoreSteps
+            .onEach { value ->
+                mutableUiState.update { it.copy(scoreStep = value) }
             }
             .launchIn(viewModelScope)
 

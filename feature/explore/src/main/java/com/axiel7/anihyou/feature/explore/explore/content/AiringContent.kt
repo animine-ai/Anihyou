@@ -67,16 +67,18 @@ fun AiringContent(
                         subtitle = if (releaseByMediaId[item.id].orEmpty().any { it.isAuthoritative }) {
                             ""
                         } else {
-                            stringResource(
-                                R.string.airing_in,
-                                item.nextAiringEpisode?.timeUntilAiring?.toLong()
-                                    ?.secondsToLegibleText() ?: UNKNOWN_CHAR
-                            )
+                            item.nextAiringEpisode?.let { nextAiringEpisode ->
+                                stringResource(
+                                    R.string.episode_in_time,
+                                    nextAiringEpisode.episode,
+                                    nextAiringEpisode.timeUntilAiring.toLong().secondsToLegibleText()
+                                )
+                            } ?: stringResource(R.string.airing_in, UNKNOWN_CHAR)
                         },
                         releasePresentations = releaseByMediaId[item.id].orEmpty(),
                         blurImage = blurAdult && item.basicMediaDetails.isAdult == true,
                         imageUrl = item.coverImage?.large,
-                        score = item.averageScore,
+                        score = item.weightedScore,
                         status = item.mediaListEntry?.basicMediaListEntry?.status,
                         progress = item.mediaListEntry?.basicMediaListEntry?.progress,
                         onClick = {
@@ -111,15 +113,17 @@ fun AiringContent(
                         subtitle = if (releaseByMediaId[item.id].orEmpty().any { it.isAuthoritative }) {
                             ""
                         } else {
-                            stringResource(
-                                R.string.airing_in,
-                                item.nextAiringEpisode?.timeUntilAiring?.toLong()
-                                    ?.secondsToLegibleText() ?: UNKNOWN_CHAR
-                            )
+                            item.nextAiringEpisode?.let { nextAiringEpisode ->
+                                stringResource(
+                                    R.string.episode_in_time,
+                                    nextAiringEpisode.episode,
+                                    nextAiringEpisode.timeUntilAiring.toLong().secondsToLegibleText()
+                                )
+                            } ?: stringResource(R.string.airing_in, UNKNOWN_CHAR)
                         },
                         releasePresentations = releaseByMediaId[item.id].orEmpty(),
                         imageUrl = item.coverImage?.large,
-                        score = item.averageScore,
+                        score = item.weightedScore,
                         status = item.mediaListEntry?.basicMediaListEntry?.status,
                         progress = item.mediaListEntry?.basicMediaListEntry?.progress,
                         onClick = { item.id.let(navigateToMediaDetails) },
@@ -204,7 +208,7 @@ private fun ProviderOwnedAiringContent(
                 releaseCalendarPresentations = group.rows,
                 blurImage = blurAdult && item.basicMediaDetails.isAdult == true,
                 imageUrl = item.coverImage?.large,
-                score = item.averageScore,
+                score = item.weightedScore,
                 status = item.mediaListEntry?.basicMediaListEntry?.status,
                 onClick = { navigateToMediaDetails(item.id) },
                 onLongClick = {

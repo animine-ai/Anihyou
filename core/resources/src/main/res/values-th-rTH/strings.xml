@@ -68,7 +68,6 @@
     <string name="not_yet_released">ยังไม่ออกอากาศ</string>
     <string name="cancelled">ยกเลิก</string>
     <string name="hiatus">หยุดชั่วคราว</string>
-    <string name="average_score">คะแนนเฉลี่ย</string>
     <string name="popularity">ความนิยม</string>
     <string name="favorites">รายการโปรด</string>
     <string name="episode_in_time">ตอนที่ %d ในอีก %s</string>
@@ -621,4 +620,5 @@
     <string name="app_installed_required">ไม่พบอุปกรณ์ใกล้เคียง โปรดติดตั้งแอป Kiyori เวอร์ชันล่าสุด</string>
     <string name="translator_app">ผู้แปลภาษา</string>
     <string name="general">ทั่วไป</string>
+    <string name="image_download_title">รูปภาพ</string>
 </resources>

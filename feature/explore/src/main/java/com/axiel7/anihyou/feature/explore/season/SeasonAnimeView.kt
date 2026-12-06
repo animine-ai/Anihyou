@@ -261,7 +261,7 @@ private fun SeasonalGrid(
                             )
                         }
                     } else {
-                        item.averageScore?.let { score ->
+                        item.weightedScore?.let { score ->
                             SmallScoreIndicator(score = score)
                         }
                     }
@@ -317,7 +317,7 @@ private fun SeasonalList(
                         }
                     },
                     subtitle2 = {
-                        item.averageScore?.let { score ->
+                        item.weightedScore?.let { score ->
                             SmallScoreIndicator(score = score)
                         }
                         if (!item.genres.isNullOrEmpty()) {
@@ -342,7 +342,7 @@ private fun SeasonalList(
                     episodes = item.basicMediaDetails.episodes,
                     chapters = item.basicMediaDetails.chapters,
                     duration = item.basicMediaDetails.duration,
-                    score = item.averageScore,
+                    score = item.weightedScore,
                     format = item.basicMediaDetails.format,
                     year = null,
                     genres = item.genres?.filterNotNull()?.toImmutableList(),

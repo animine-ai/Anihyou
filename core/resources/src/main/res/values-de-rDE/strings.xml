@@ -78,7 +78,7 @@
     <string name="not_yet_released">Noch nicht veröffentlicht</string>
     <string name="cancelled">Abgesagt</string>
     <string name="hiatus">Hiatus</string>
-    <string name="average_score">Durchschnittliche Bewertung</string>
+    <string name="weighted_score">Gewichteter Bewertung</string>
     <string name="popularity">Beliebtheit</string>
     <string name="favorites">Favoriten</string>
     <string name="episode_in_time">Ep %d in %s</string>
@@ -177,6 +177,7 @@
     <string name="birthday">Geburtstag</string>
     <string name="death">Tod</string>
     <string name="age">Alter</string>
+    <string name="height">Größe</string>
     <string name="gender">Geschlecht</string>
     <string name="blood_type">Blutgruppe</string>
     <string name="years_active">Jahre aktiv</string>
@@ -854,4 +855,7 @@
     <string name="extension_update_failed_text">%1$s %2$s konnte nicht installiert werden. In den Extension-Einstellungen steht der Grund.</string>
     <string name="tracker_permission_label">Anime-Tracker-Daten lesen</string>
     <string name="tracker_permission_desc">Erlaubt das Lesen deiner lokal gespeicherten Schau-Liste, Fortschritte und nächsten Folgenzeiten. Zugangsdaten und Netzwerkabrufe werden nicht geteilt.</string>
+    <string name="variables">Variablen</string>
+    <string name="image_downloading">Bild wird heruntergeladen…</string>
+    <string name="image_download_title">Bild</string>
 </resources>

@@ -134,7 +134,7 @@ class NotificationWorker(
                         notification to localizedText
                     }
 
-                    allowedNotifications.forEach { (notification, localizedText) ->
+                    allowedNotifications.forEach { [notification, localizedText] ->
                         var pendingIntent: PendingIntent? = null
                         val deepLinkType = group.asDeepLinkType()
                         if (deepLinkType != null) runCatching {

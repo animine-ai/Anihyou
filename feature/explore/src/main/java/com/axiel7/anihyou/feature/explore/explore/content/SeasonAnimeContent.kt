@@ -68,7 +68,7 @@ fun SeasonAnimeContent(
                             )
                         }
                     } else {
-                        item.averageScore?.let { score ->
+                        item.weightedScore?.let { score ->
                             SmallScoreIndicator(score = score)
                         } ?: run {
                             Spacer(modifier = Modifier.size(20.dp))

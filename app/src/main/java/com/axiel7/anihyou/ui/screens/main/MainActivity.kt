@@ -34,6 +34,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.tooling.preview.Preview
@@ -62,8 +65,8 @@ import com.axiel7.anihyou.core.ui.common.LocalHideScores
 import com.axiel7.anihyou.core.ui.common.LocalNavActionManager
 import com.axiel7.anihyou.core.ui.common.LocalScoreFormat
 import com.axiel7.anihyou.core.ui.common.navigation.NavActionManager
-import com.axiel7.anihyou.core.ui.common.navigation.Route
 import com.axiel7.anihyou.core.ui.common.navigation.Navigator
+import com.axiel7.anihyou.core.ui.common.navigation.Route
 import com.axiel7.anihyou.core.ui.common.navigation.rememberNavigationState
 import com.axiel7.anihyou.core.ui.theme.AniHyouTheme
 import com.axiel7.anihyou.ui.screens.main.composables.MainBottomNavBar
@@ -259,6 +262,32 @@ fun MainView(
     LaunchedEffect(tabToOpen) {
         val requested = tabToOpen.toBottomDestinationRoute()
         if (destinations.any { it.route == requested } && requested != null) navigator.navigate(requested)
+    }
+    // A deep link opens on top of the restored stack once, not as its root: a root set while composing would be
+    // put back on every recomposition of this view and throw away where the user went from there.
+    val deepLinkRoute = remember(deepLink) {
+        deepLink?.let {
+            val intId = it.id.toIntOrNull()
+            when (it.type) {
+                DeepLink.Type.ANIME, DeepLink.Type.MANGA -> intId?.let { id -> Route.MediaDetails(id) }
+                DeepLink.Type.CHARACTER -> intId?.let { id -> Route.CharacterDetails(id) }
+                DeepLink.Type.STAFF -> intId?.let { id -> Route.StaffDetails(id) }
+                DeepLink.Type.STUDIO -> intId?.let { id -> Route.StudioDetails(id) }
+                DeepLink.Type.USER -> Route.UserDetails(intId, it.id)
+                DeepLink.Type.SEARCH -> Route.Search()
+                DeepLink.Type.THREAD -> intId?.let { id -> Route.ThreadDetails(id) }
+                DeepLink.Type.ACTIVITY -> intId?.let { id -> Route.ActivityDetails(id) }
+                DeepLink.Type.CALENDAR -> Route.Calendar
+            }
+        }
+    }
+    // Saved, so a rotation does not open the same link a second time on top of itself.
+    var deepLinkOpened by rememberSaveable(deepLink) { mutableStateOf(false) }
+    LaunchedEffect(deepLinkRoute) {
+        if (deepLinkRoute != null && !deepLinkOpened) {
+            navigator.navigate(deepLinkRoute)
+            deepLinkOpened = true
+        }
     }
     LaunchedEffect(mainConfig) {
         navigationState.topLevelRoute = MainNavigationResolver.visibleRoot(navigationState.topLevelRoute, mainConfig)

@@ -58,6 +58,7 @@ fragment CommonMediaListEntry on MediaList {
             episode
             airingAt
             timeUntilAiring
+            airingAt
         }
         status
         title {

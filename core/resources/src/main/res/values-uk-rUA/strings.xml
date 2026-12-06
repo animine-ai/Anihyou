@@ -87,7 +87,7 @@
     <string name="not_yet_released">Ще не випущено</string>
     <string name="cancelled">Скасовано</string>
     <string name="hiatus">Перерва</string>
-    <string name="average_score">Середня оцінка</string>
+    <string name="weighted_score">Зважена оцінка</string>
     <string name="popularity">Популярне</string>
     <string name="favorites">Обране</string>
     <string name="episode_in_time">Еп %d за %s</string>
@@ -188,6 +188,7 @@
     <string name="birthday">День народження</string>
     <string name="death">Смерть</string>
     <string name="age">Вік</string>
+    <string name="height">Зріст</string>
     <string name="gender">Ґендер</string>
     <string name="blood_type">Група крові</string>
     <string name="years_active">Роки активності</string>
@@ -709,4 +710,10 @@
     <string name="allow_start_notification">Дозволити сповіщення про початок</string>
     <string name="allow_airing_notification">Дозволити сповіщення про вихід епізодів</string>
     <string name="allow_end_notification">Дозволити сповіщення про завершення</string>
+    <string name="saved_filters">Збережені фільтри</string>
+    <string name="filter_name">Назва фільтру</string>
+    <string name="save_current_filters">Зберегти поточні фільтри</string>
+    <string name="variables">Змінні</string>
+    <string name="image_downloading">Завантажується зображення…</string>
+    <string name="image_download_title">Зображення</string>
 </resources>
