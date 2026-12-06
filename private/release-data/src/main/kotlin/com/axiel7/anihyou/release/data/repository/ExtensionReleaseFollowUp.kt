@@ -172,7 +172,8 @@ class ExtensionReleaseFollowUp(
             val entry = fresh[mediaId]
             val reason = when {
                 announcedKey(item) in announced -> "already announced"
-                chosen.announceByCalendar && outbox.contains(calendarEventKey(accountId, item)) ->
+                // Also when the calendar mode was switched off since: one episode is announced once, not twice.
+                outbox.contains(calendarEventKey(accountId, item)) ->
                     "already announced by the calendar time"
                 released.isBefore(now.minus(ANNOUNCE_WINDOW)) -> "released more than $ANNOUNCE_WINDOW ago"
                 released.isAfter(now.plus(CLOCK_SKEW)) -> "released in the future"
@@ -358,13 +359,19 @@ class ExtensionReleaseFollowUp(
     }
 
     private companion object {
-        /** An episode the source lists long after its release is history, not news. */
-        val ANNOUNCE_WINDOW: Duration = Duration.ofHours(12)
+        /**
+         * An episode the source lists long after its planned time is history, not news. A day: a source that lists a dub
+         * the next morning still announces it, while the episodes the backfill confirms days later stay silent.
+         */
+        val ANNOUNCE_WINDOW: Duration = Duration.ofHours(24)
         val CLOCK_SKEW: Duration = Duration.ofMinutes(10)
         /** After its planned time the source gets the checks at +1 and +6 minutes; what stays unlisted then is announced by the calendar. */
         val CALENDAR_NOTICE_DELAY: Duration = Duration.ofMinutes(6)
-        /** An episode whose calendar time is older than this is not announced by it any more. */
-        val CALENDAR_WINDOW: Duration = Duration.ofHours(3)
+        /**
+         * An episode whose calendar time is older than this is not announced by it any more. Long enough for a phone in
+         * deep sleep, whose planned check runs hours late, to still announce the evening's episode.
+         */
+        val CALENDAR_WINDOW: Duration = Duration.ofHours(6)
         /** AniList's answer about a list entry is reused this long; the checks after a planned time come within minutes. */
         val ENTRY_TTL: Duration = Duration.ofMinutes(10)
         const val ENTRY_REQUEST_SIZE = 50

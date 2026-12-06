@@ -165,7 +165,7 @@ class ExtensionReleaseFollowUpTest {
                 item(1, 5, recent, true, "watched"),
                 item(2, 5, recent, true, "unknown-progress"),
                 item(3, 5, recent, true, "dub", LanguageTrack.DE_DUB),
-                item(4, 5, now.minus(Duration.ofHours(13)), true, "old"),
+                item(4, 5, now.minus(Duration.ofHours(25)), true, "old"),
                 item(5, 5, now.plus(Duration.ofHours(2)), true, "future"),
                 item(6, 5, recent, true, "unbound").copy(mediaId = null),
                 item(7, 5, recent, true, "ambiguous", authority = ReleaseUiAuthority.AMBIGUOUS),
@@ -178,6 +178,17 @@ class ExtensionReleaseFollowUpTest {
             followUp(database, rows, enabled = true, progress = progress, recording = on).run()
             assertTrue("nothing here may be announced, got ${due(database).map { it.mediaId }}", due(database).isEmpty())
             assertEquals(0, on.outboxScheduled)
+        } finally { database.close() }
+    }
+
+    @Test fun aSourceThatListsAnEpisodeHoursLateStillAnnouncesItWithinADay() = runBlocking {
+        val database = openDatabase()
+        try {
+            // Planned yesterday evening, listed by the source the next morning: still news for someone who has not seen it.
+            val late = listOf(item(42, 5, now.minus(Duration.ofHours(14)), confirmed = true))
+            val recording = Recording()
+            followUp(database, late, enabled = true, progress = mapOf(42 to 4), recording = recording).run()
+            assertEquals(listOf(42), due(database).map { it.mediaId })
         } finally { database.close() }
     }
 
@@ -392,7 +403,7 @@ class ExtensionReleaseFollowUpTest {
             val scope = ReleaseNotificationScope(announceByCalendar = true)
             val tooEarly = listOf(item(42, 5, now.minus(Duration.ofMinutes(3)), confirmed = false))
             followUp(database, tooEarly, enabled = true, progress = mapOf(42 to 4), recording = Recording(), scope = scope).run()
-            val tooOld = listOf(item(42, 6, now.minus(Duration.ofHours(4)), confirmed = false))
+            val tooOld = listOf(item(42, 6, now.minus(Duration.ofHours(7)), confirmed = false))
             followUp(database, tooOld, enabled = true, progress = mapOf(42 to 4), recording = Recording(), scope = scope).run()
             val watched = listOf(item(42, 5, now.minus(Duration.ofMinutes(20)), confirmed = false))
             followUp(database, watched, enabled = true, progress = mapOf(42 to 5), recording = Recording(), scope = scope).run()

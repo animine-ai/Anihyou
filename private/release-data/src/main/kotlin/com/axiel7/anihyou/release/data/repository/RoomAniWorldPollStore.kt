@@ -293,6 +293,10 @@ class RoomAniWorldPollStore(
     private suspend fun readCandidates(now: Instant, rememberFirstEligibility: Boolean, mappedOnly: Boolean = false): List<DirectTargetCandidate> {
         if (!mappedOnly) return emptyList()
         val candidates = mutableListOf<DirectTargetCandidate>()
+        // One read of every bound season of the provider, instead of one per projection.
+        val bound = database.matchingDao().boundNavigationSeasons("aniworld")
+            .groupBy({ it.siteSlug }, { it.navigationSeason }).mapValues { it.value.toSet() }
+        val boundSeasons: (String) -> Set<Int> = { slug -> bound[slug].orEmpty() }
         var after: String? = null
         while (true) {
             val page = poll.projectionPageAfter(PAGE_SIZE, after)
@@ -304,7 +308,7 @@ class RoomAniWorldPollStore(
                 val evidence = receipts.mapNotNull { receipt ->
                     reconciliationDao.evidenceById(receipt.canonicalEvidenceId)?.toDomainOrNull()
                 }
-                val initial = AniWorldDirectTargetResolver.resolveMapped(projection, evidence, null, now)
+                val initial = AniWorldDirectTargetResolver.resolveMapped(projection, evidence, null, now, boundSeasons)
                 if (initial == null) continue
                 val stateKey = urlKey(initial.canonicalUrl)
                 var requestState = poll.requestState(stateKey)
@@ -313,7 +317,7 @@ class RoomAniWorldPollStore(
                     poll.putRequestState(row.copy(firstEligibleAt = now.toPollTimestamp(), policyVersion = 1))
                     requestState = row.copy(firstEligibleAt = now.toPollTimestamp(), policyVersion = 1)
                 }
-                val candidate = AniWorldDirectTargetResolver.resolveMapped(projection, evidence, requestState, now)
+                val candidate = AniWorldDirectTargetResolver.resolveMapped(projection, evidence, requestState, now, boundSeasons)
                 if (candidate == null) continue
                 candidates += candidate
             }

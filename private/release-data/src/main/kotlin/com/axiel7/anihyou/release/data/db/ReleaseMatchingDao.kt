@@ -38,8 +38,20 @@ data class SourceFacetRow(
 )
 
 /** Persistent matching management: source titles, source-bound bindings, the writer fence and action tokens. */
+/** One bound season of one series slug, see [ReleaseMatchingDao.boundNavigationSeasons]. */
+data class BoundNavigationSeason(val siteSlug: String, val navigationSeason: Int)
+
 @Dao
 interface ReleaseMatchingDao {
+    /**
+     * The navigation seasons release sources of [providerId] bound, per series slug. A calendar row names the series and
+     * its source season, never the season of the episode page; a binding of that very season says which page it is.
+     */
+    @Query("SELECT DISTINCT siteSlug, navigationSeason FROM v3_source_mapping WHERE providerId=:providerId " +
+        "AND subjectType='SEASON' AND externalProvider='anilist' AND mappingStatus='ACTIVE' AND staleAt IS NULL " +
+        "AND validatedAt IS NOT NULL AND navigationSeason IS NOT NULL")
+    suspend fun boundNavigationSeasons(providerId: String): List<BoundNavigationSeason>
+
     // --- source series labels ---------------------------------------------------------------------------------
     @Query("SELECT * FROM v3_source_series_label WHERE sourceId=:sourceId AND extensionId=:extensionId " +
         "AND publisherId=:publisherId AND providerId=:providerId AND providerSeriesKey=:seriesKey")

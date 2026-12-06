@@ -18,6 +18,12 @@ internal object AniWorldDirectTargetResolver {
         evidence: List<ReleaseEvidence>,
         requestState: RequestStateEntity?,
         now: Instant,
+        /**
+         * The navigation seasons the source bound for a series slug. A row seen only on the calendar page has no episode
+         * link and so no navigation season of its own; without this it could never be checked on its episode page, and an
+         * episode whose release fell out of the released-episodes list while the app was closed stayed unconfirmed for good.
+         */
+        boundNavigationSeasons: (slug: String) -> Set<Int> = { emptySet() },
     ): DirectTargetCandidate? {
 
         val identity = CanonicalReleaseIdentity.decode(row.projectionKey) ?: return null
@@ -26,6 +32,8 @@ internal object AniWorldDirectTargetResolver {
         if (state.phase == ReleasePhase.RELEASED && !hasOpenConflict) return null
         val forecast = state.forecastAt
         if (forecast != null && forecast.isAfter(now.plusSeconds(24 * 60 * 60))) return null
+        // A release long past that no list and no page proved is history; it is not asked for again and again.
+        if (forecast != null && forecast.isBefore(now.minus(BACKFILL_HORIZON))) return null
 
         val exactEvidence = evidence.filter { item ->
             item.sourceType.isAniWorld &&
@@ -35,7 +43,15 @@ internal object AniWorldDirectTargetResolver {
         }
         val providerSeriesKeys = exactEvidence.mapNotNull { it.siteIdentifier?.slug }.distinct()
         if (providerSeriesKeys.size != 1) return null
-        val navigationSeasons = exactEvidence.mapNotNull { it.navigationSeason }.distinct()
+        val observedSeasons = exactEvidence.mapNotNull { it.navigationSeason }.distinct()
+        // Only the calendar named the episode: its source season is the page season when the source bound exactly that
+        // season of this series (the same rule the calendar uses to show the row under its AniList entry).
+        val navigationSeasons = observedSeasons.ifEmpty {
+            val sourceSeason = identity.sourceSeason
+            if (identity.installment is Installment.Episode && sourceSeason != null &&
+                sourceSeason in boundNavigationSeasons(providerSeriesKeys.single())
+            ) listOf(sourceSeason) else emptyList()
+        }
         if (identity.installment is Installment.Episode && navigationSeasons.size != 1) return null
         val episode = identity.installment as? Installment.Episode ?: return null
         if (episode.fraction != null || navigationSeasons.singleOrNull()?.let { it in 1..9999 } != true) return null
@@ -63,4 +79,6 @@ internal object AniWorldDirectTargetResolver {
         )
     }
 
+    /** How far back an unconfirmed release is still checked on its episode page. */
+    val BACKFILL_HORIZON: java.time.Duration = java.time.Duration.ofDays(28)
 }

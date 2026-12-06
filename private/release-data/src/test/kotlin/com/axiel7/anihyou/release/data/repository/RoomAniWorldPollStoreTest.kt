@@ -195,6 +195,55 @@ class RoomAniWorldPollStoreTest {
     }
 
     @Test
+    fun calendarOnlyEpisodesThatFellOutOfTheReleasedListAreCheckedOnTheirPageOnceTheSeasonIsBound() = runBlocking {
+        val database = openDatabase()
+        try {
+            val reconciliation = RoomReleaseReconciliationRepository(database)
+            reconciliation.importBaseline()
+            // The app was closed for days: episodes 1 to 5 were seen on the calendar only, their times passed, the
+            // released-episodes list has rolled past them. The calendar page names the source season, not the page season.
+            val calendarOnly = (1..5).map { episode ->
+                calendarOnlyEvidence(episode, startedAt.minus(Duration.ofDays(6L - episode)))
+            } + calendarOnlyEvidence(6, startedAt.minus(Duration.ofDays(40)))
+            reconciliation.persistCompletedCycle(CompletedObservationCycle(
+                id = "backfill-seed", scopeId = "backfill-seed",
+                startedAt = startedAt.minusSeconds(10), completedAt = startedAt, policy = AbsencePolicySnapshot(),
+                sources = listOf(CycleSourceObservation(
+                    instanceId = "backfill-calendar", sourceType = ReleaseSourceType.ANIWORLD_CALENDAR,
+                    targetKey = "backfill-calendar", track = null, result = CycleResult.SUCCESS,
+                    health = SourceHealthStatus.HEALTHY, observedAt = startedAt, evidence = calendarOnly,
+                )),
+            ))
+            val store = RoomAniWorldPollStore(database, reconciliation, clock)
+
+            // No binding: the page of the episode is unknown, nothing is guessed.
+            assertTrue(store.eligibleMappedDirectTargets(startedAt).isEmpty())
+
+            database.matchingDao().upsertSourceMapping(com.axiel7.anihyou.release.data.db.SourceMappingEntity(
+                sourceId = "repo", extensionId = "de.aniworld", publisherId = "publisher", providerId = "aniworld",
+                mappingSubjectKey = "SEASON:backfill-series:2", externalProvider = "anilist",
+                seriesStableKey = "/anime/stream/backfill-series", siteSlug = "backfill-series", subjectType = "SEASON",
+                navigationSeason = 2, filmNumber = null, externalId = "4242", mappingSource = "MANUAL",
+                mappingStatus = "ACTIVE", confidence = "EXACT", createdAt = startedAt.toString(),
+                validatedAt = startedAt.toString(), staleAt = null, provenance = "test", parserVersion = null,
+                revision = 1, updatedAt = startedAt.toString(),
+            ))
+
+            val mapped = store.eligibleMappedDirectTargets(startedAt)
+            // Episodes 1 to 5 become page checks of season 2; episode 6 is older than the backfill horizon.
+            assertEquals((1..5).toSet(), mapped.map { candidate ->
+                (CanonicalReleaseIdentity.decode(candidate.exactTargetKey)!!.installment as Installment.Episode).number
+            }.toSet())
+            assertTrue(mapped.all { it.navigationSeason == 2 && it.providerSeriesKey == "backfill-series" && it.priority == 1 })
+            val targets = AniWorldExtensionTargetSource(store, clock).targets()
+            assertEquals(4, targets.size)
+            assertTrue(targets.all { it.target.navigationSeason == 2 && it.target.sourceSeason == 2 })
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun hundredsOfTrackDecisionsShareFourOpaqueTargetsAndLegacyIngressStaysRetired() = runBlocking {
         val database = openDatabase()
         try {
@@ -418,6 +467,28 @@ class RoomAniWorldPollStoreTest {
             navigationSeason = 1,
             installment = Installment.Episode(episode),
             languageTrack = track,
+            evidenceType = ReleaseEvidenceType.FORECAST,
+            scheduleCondition = ScheduleCondition.UNKNOWN,
+            confidence = ConfidenceVector(1.0, 1.0, 1.0, 1.0, 1.0),
+        )
+        return item.copy(id = ReleaseEvidenceFingerprintV2.evidenceId(item))
+    }
+
+    private fun calendarOnlyEvidence(episode: Int, forecast: Instant): ReleaseEvidence {
+        val item = ReleaseEvidence(
+            id = "temporary-backfill-$episode",
+            sourceType = ReleaseSourceType.ANIWORLD_CALENDAR,
+            sourceUrl = "https://aniworld.to/animekalender",
+            sourceHash = "backfill-$episode",
+            parserVersion = "backfill-seed",
+            observedAt = forecast.minus(Duration.ofHours(1)),
+            sourceReportedAt = forecast,
+            approximateTime = false,
+            siteIdentifier = AniWorldSiteIdentifier("backfill-series"),
+            sourceSeason = 2,
+            navigationSeason = null,
+            installment = Installment.Episode(episode),
+            languageTrack = LanguageTrack.DE_SUB,
             evidenceType = ReleaseEvidenceType.FORECAST,
             scheduleCondition = ScheduleCondition.UNKNOWN,
             confidence = ConfidenceVector(1.0, 1.0, 1.0, 1.0, 1.0),
