@@ -283,7 +283,9 @@ private fun Instant.updatedText(now: Instant): String =
     if (Duration.between(this, now) < Duration.ofMinutes(1)) stringResource(R.string.postponements_updated_just_now)
     else stringResource(
         R.string.postponements_last_updated,
-        DateUtils.getRelativeTimeSpanString(toEpochMilli(), now.toEpochMilli(), DateUtils.MINUTE_IN_MILLIS).toString(),
+        // Inside a sentence: Android writes "Vor 7 Minuten" for German, the sentence needs "vor 7 Minuten".
+        DateUtils.getRelativeTimeSpanString(toEpochMilli(), now.toEpochMilli(), DateUtils.MINUTE_IN_MILLIS).toString()
+            .replaceFirstChar { it.lowercase() },
     )
 
 @Composable

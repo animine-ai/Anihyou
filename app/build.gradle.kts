@@ -190,6 +190,10 @@ android {
         renderScript = false
         shaders = false
     }
+    // The local UI renders (src/test/.../ui/render) draw real screens with Robolectric's native graphics.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
     packaging {
         jniLibs.keepDebugSymbols += "**/libarex_runtime.so"
         resources {
@@ -366,6 +370,9 @@ dependencies {
     implementation(libs.koin.workmanager)
 
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.ui.test.junit4)
+    testImplementation("org.robolectric:robolectric:4.16.1")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.ui.test.junit4)

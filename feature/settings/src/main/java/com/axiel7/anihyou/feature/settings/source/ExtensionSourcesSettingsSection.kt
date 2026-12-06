@@ -208,17 +208,18 @@ private fun ExtensionOverviewCard(uiState: ExtensionSourcesUiState, event: Exten
             )
             Text(
                 text = checkedAt?.let { at ->
+                    val resolution = if (java.time.Duration.between(at, now) < java.time.Duration.ofMinutes(1))
+                        android.text.format.DateUtils.SECOND_IN_MILLIS else android.text.format.DateUtils.MINUTE_IN_MILLIS
+                    // Inside a sentence: Android writes "Vor 7 Minuten" for German, the sentence needs "vor 7 Minuten".
                     stringResource(R.string.extension_overview_checked,
-                        if (java.time.Duration.between(at, now) < java.time.Duration.ofMinutes(1))
-                            android.text.format.DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), now.toEpochMilli(),
-                                android.text.format.DateUtils.SECOND_IN_MILLIS).toString()
-                        else android.text.format.DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), now.toEpochMilli(),
-                            android.text.format.DateUtils.MINUTE_IN_MILLIS).toString())
+                        android.text.format.DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), now.toEpochMilli(), resolution)
+                            .toString().replaceFirstChar { it.lowercase() })
                 } ?: stringResource(R.string.extension_overview_never_checked),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-            if (updates > 0 && uiState.trustAvailable) FilledTonalButton(
+            // A filled button: a tonal one has the color of this card and reads as plain text.
+            if (updates > 0 && uiState.trustAvailable) Button(
                 onClick = event::updateAll,
                 enabled = !busy,
                 modifier = Modifier.padding(top = 4.dp).testTag("extension-update-all"),
