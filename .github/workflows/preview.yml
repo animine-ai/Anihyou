@@ -195,7 +195,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" "out/Kiyori-$VERSION_NAME-arm64-v8a.apk" out/SHA256.txt \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Kiyori $VERSION_NAME" --notes-file "docs/releases/$VERSION_NAME.md" \
-            --prerelease --latest=false
+          # The tag may come with a release drafted in the web UI: then fill that release instead of failing on it.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "out/Kiyori-$VERSION_NAME-arm64-v8a.apk" out/SHA256.txt \
+              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "Kiyori $VERSION_NAME" --notes-file "docs/releases/$VERSION_NAME.md" \
+              --prerelease --latest=false --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" "out/Kiyori-$VERSION_NAME-arm64-v8a.apk" out/SHA256.txt \
+              --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Kiyori $VERSION_NAME" --notes-file "docs/releases/$VERSION_NAME.md" \
+              --prerelease --latest=false
+          fi
