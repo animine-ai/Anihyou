@@ -8,6 +8,7 @@ val appPackageName = rootProject.extra["appPackageName"] as String
 android {
     namespace = "$appPackageName.baselineprofile"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
