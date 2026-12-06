@@ -86,6 +86,45 @@ class FileExtensionPostponementStoreTest {
         assertTrue(store.snapshot.value.notices.isEmpty())
     }
 
+    @Test fun whatACompletePageNoLongerListsMovesToTheHistoryAndComesBackWithItsFirstListing() = runBlocking {
+        val directory = temporary.newFolder()
+        val store = FileExtensionPostponementStore(directory, database)
+        val other = observation().copy(rawTitle = "Other series", providerSeriesKey = "other")
+        store.record(key, 1, "a".repeat(64), 1, now, listOf(observation(), other), complete = true)
+        assertTrue(store.snapshot.value.notices.all { it.firstSeenAt == now && it.goneAt == null })
+        // A later refresh keeps the moment of the first listing.
+        store.record(key, 1, "a".repeat(64), 1, now.plusSeconds(3600), listOf(observation(), other), complete = true)
+        assertTrue(store.snapshot.value.notices.all { it.firstSeenAt == now })
+        // Taken back: it leaves the list and enters the history with the moment it went.
+        val gone = now.plusSeconds(7200)
+        store.record(key, 1, "a".repeat(64), 1, gone, listOf(other), complete = true)
+        assertEquals(listOf("Other series"), store.snapshot.value.notices.map { it.title })
+        val past = store.snapshot.value.history.single()
+        assertEquals("Example", past.title)
+        assertEquals(now, past.firstSeenAt)
+        assertEquals(gone, past.goneAt)
+        // The history survives a restart, and the presentation links it like a current notice.
+        database.releaseDao().upsertExternalMapping(mapping())
+        val reopened = FileExtensionPostponementStore(directory, database)
+        assertEquals(gone, reopened.snapshot.value.history.single().goneAt)
+        assertEquals(7, reopened.presentation.first().history.single().mediaId)
+        // Listed again: it leaves the history and keeps its first listing.
+        reopened.record(key, 1, "a".repeat(64), 1, gone.plusSeconds(60), listOf(observation(), other), complete = true)
+        assertTrue(reopened.snapshot.value.history.isEmpty())
+        assertEquals(now, reopened.snapshot.value.notices.single { it.title == "Example" }.firstSeenAt)
+    }
+
+    @Test fun theHistoryForgetsAChangeAfterThirtyDays() = runBlocking {
+        val store = FileExtensionPostponementStore(temporary.newFolder(), database)
+        store.record(key, 1, "a".repeat(64), 1, now, listOf(observation()), complete = true)
+        store.record(key, 1, "a".repeat(64), 1, now.plusSeconds(60), emptyList(), complete = true)
+        assertEquals(1, store.snapshot.value.history.size)
+        store.record(key, 1, "a".repeat(64), 1, now.plus(java.time.Duration.ofDays(29)), emptyList(), complete = true)
+        assertEquals(1, store.snapshot.value.history.size)
+        store.record(key, 1, "a".repeat(64), 1, now.plus(java.time.Duration.ofDays(31)), emptyList(), complete = true)
+        assertTrue(store.snapshot.value.history.isEmpty())
+    }
+
     @Test fun aCompletelyReadPageDropsWhatTheSourceTookBackAndAPartialOneKeepsIt() = runBlocking {
         val store = FileExtensionPostponementStore(temporary.newFolder(), database)
         val other = observation().copy(rawTitle = "Other series", providerSeriesKey = "other")
@@ -129,9 +168,12 @@ class FileExtensionPostponementStoreTest {
         store.record(key, 1, "a".repeat(64), 1, now, listOf(observation()))
         val file = java.io.File(directory, "postponements-v1.json")
         val root = Json.parseToJsonElement(file.readText()).jsonObject
-        file.writeText(JsonObject(root + mapOf(
+        // A file of the first version: no history, no installment kind, no listing times.
+        file.writeText(JsonObject(root - "history" + mapOf(
             "schemaVersion" to JsonPrimitive(1),
-            "notices" to JsonArray(root.getValue("notices").jsonArray.map { JsonObject(it.jsonObject - "installmentKind") }),
+            "notices" to JsonArray(root.getValue("notices").jsonArray.map {
+                JsonObject(it.jsonObject - "installmentKind" - "firstSeenAt" - "goneAt")
+            }),
         )).toString())
         val reopened = FileExtensionPostponementStore(directory, database)
         assertEquals("Example", reopened.snapshot.value.notices.single().title)

@@ -27,6 +27,10 @@ data class ExtensionPostponementNotice(
     val providerSeriesKey: String?,
     val mediaId: Int?,
     val installmentKind: ObservationInstallmentKind = ObservationInstallmentKind.UNKNOWN,
+    /** When the source first listed this change (kept across refreshes); null for a notice of an older cache. */
+    val firstSeenAt: Instant? = null,
+    /** When a completely read page no longer listed it: the change was taken back or is over. Null while it is listed. */
+    val goneAt: Instant? = null,
 ) {
     /** Provider coordinates keep a correction on the same row; incomplete identities stay separate. */
     val presentationKey: String
@@ -63,12 +67,15 @@ data class ExtensionPostponementSnapshot(
     val packageGeneration: Long? = null,
     val observedAt: Instant? = null,
     val notices: List<ExtensionPostponementNotice> = emptyList(),
+    /** Changes the source listed before and no longer lists, newest first, kept for a while so the past stays visible. */
+    val history: List<ExtensionPostponementNotice> = emptyList(),
 ) {
     init {
         require(releaseGeneration >= 0)
         require(packageGeneration == null || packageGeneration >= 0)
         require(packageDigest == null || packageDigest.matches(Regex("[0-9a-f]{64}")))
         require(notices.size <= 512)
+        require(history.size <= 512)
     }
 }
 

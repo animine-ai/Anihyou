@@ -260,7 +260,7 @@
     <string name="postponements">Verschiebungen</string>
     <string name="postponements_empty">Keine Verschiebungen der aktiven Extension vorhanden.</string>
     <string name="postponements_unassigned">Ohne bestätigte AniList-Zuordnung</string>
-    <string name="postponements_last_updated">Aktualisiert: %1$s</string>
+    <string name="postponements_last_updated">Aktualisiert %1$s</string>
     <string name="postponements_season">S%1$d</string>
     <string name="postponements_episode">E%1$s</string>
     <string name="postponements_film">Film %1$s</string>
@@ -810,6 +810,20 @@
     <string name="allow_end_notification">Benachrichtigungen bei Abschluss erlauben</string>
     <string name="postponements_search">Verschiebungen durchsuchen</string>
     <string name="postponements_no_results">Keine Treffer für „%1$s“</string>
+    <string name="postponements_updated_just_now">Gerade aktualisiert</string>
+    <string name="postponements_refreshing">Quelle wird geprüft …</string>
+    <string name="postponements_refresh_timeout">Die Quelle hat nicht geantwortet. Angezeigt wird der letzte Stand.</string>
+    <plurals name="postponements_count">
+        <item quantity="one">%d Änderung</item>
+        <item quantity="other">%d Änderungen</item>
+    </plurals>
+    <string name="postponements_filter_all">Alle</string>
+    <string name="postponements_section_current">Aktuell</string>
+    <string name="postponements_unassigned_hint">Noch keinem AniList-Eintrag zugeordnet</string>
+    <string name="postponements_section_past">Nicht mehr gelistet · letzte 30 Tage</string>
+    <string name="postponements_since">Gelistet seit %1$s</string>
+    <string name="postponements_gone_since">Von der Quelle entfernt am %1$s</string>
+    <string name="postponements_new">Neu</string>
     <string name="navigation_unknown_progress">Dein Fortschritt ist unbekannt. Ergänze oder aktualisiere deinen Listeneintrag.</string>
     <string name="calendar_style_list">Liste</string>
     <string name="calendar_style_tabs">Wochentag-Tabs</string>

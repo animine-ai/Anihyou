@@ -67,19 +67,28 @@ class FileExtensionPostponementStore(
             com.axiel7.anihyou.release.data.repository.MappingEntryIds.sourceKey(source))
         val titles = if (source == null) flowOf("") else database.matchingDao().observeLabelTrigger()
         kotlinx.coroutines.flow.combine(effective, titles) { mappings, _ -> mappings }.mapLatest { mappings ->
-            value.copy(notices = value.notices.map { notice ->
-                // The notices of the real page carry only a title and coordinates, no series key. The title of a series the
-                // source listed elsewhere (calendar, recent) names it, and the binding of that series (made by the matcher
-                // or by the user, never a title guess here) gives the media.
-                val media = mappedAniListId(value.source, notice, mappings) ?: byTitle(value.source, notice, mappings)
-                notice.copy(mediaId = media)
-            }.also { notices ->
-                val open = notices.filter { it.mediaId == null }
-                if (open.isNotEmpty()) com.axiel7.anihyou.release.core.log.AppLog.d("presentation") {
-                    "postponements without AniList binding: ${open.size} of ${notices.size}, e.g. " +
-                        open.take(3).joinToString { "'${it.title}' season=${it.navigationSeason ?: it.sourceSeason} kind=${it.installmentKind}" }
-                }
-            })
+            // The names of the source's series are read once per change, not once per notice.
+            var named: List<NamedSeries>? = null
+            suspend fun names(source: ExtensionSelectionKey) = named ?: database.matchingDao()
+                .labelsOf(source.sourceId, source.extensionId, source.publisherId, source.providerId, MAX_LABELS, 0)
+                .map { label ->
+                    NamedSeries(label.providerSeriesKey, listOf(label.titleNormalized) + label.aliasesPayload.lines().filter { it.isNotBlank() })
+                }.also { named = it }
+            // The notices of the real page carry only a title and coordinates, no series key. The title of a series the
+            // source listed elsewhere (calendar, recent) names it, and the binding of that series (made by the matcher
+            // or by the user, never a title guess here) gives the media.
+            suspend fun media(notice: ExtensionPostponementNotice) =
+                mappedAniListId(value.source, notice, mappings) ?: byTitle(value.source, notice, mappings, ::names)
+            value.copy(
+                history = value.history.map { it.copy(mediaId = media(it)) },
+                notices = value.notices.map { it.copy(mediaId = media(it)) }.also { notices ->
+                    val open = notices.filter { it.mediaId == null }
+                    if (open.isNotEmpty()) com.axiel7.anihyou.release.core.log.AppLog.d("presentation") {
+                        "postponements without AniList binding: ${open.size} of ${notices.size}, e.g. " +
+                            open.take(3).joinToString { "'${it.title}' season=${it.navigationSeason ?: it.sourceSeason} kind=${it.installmentKind}" }
+                    }
+                },
+            )
         }
     }
 
@@ -132,12 +141,24 @@ class FileExtensionPostponementStore(
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 // Missing rows in a partial upstream page are not removal authority. A page that was read completely is: what
-                // the source no longer lists (a postponement that was taken back) is no longer shown.
+                // the source no longer lists (a postponement that was taken back or is over) moves to the history.
                 val previous = mutableSnapshot.value.takeIf { it.source == source }
                 val incomingKeys = notices.mapTo(mutableSetOf()) { it.presentationKey }
-                val retained = if (complete) emptyList()
-                else previous?.notices.orEmpty().filter { it.presentationKey !in incomingKeys }
-                val incremental = next.copy(notices = (notices + retained).take(MAX_NOTICES))
+                // Listed notices win over the history: a change that came back keeps its first listing.
+                val known = previous?.history.orEmpty().associateBy { it.presentationKey } +
+                    previous?.notices.orEmpty().associateBy { it.presentationKey }
+                // A change keeps the moment the source first listed it, also across a correction of its text.
+                val listed = notices.map { it.copy(firstSeenAt = known[it.presentationKey]?.firstSeenAt ?: observedAt, goneAt = null) }
+                val missing = previous?.notices.orEmpty().filter { it.presentationKey !in incomingKeys }
+                val retained = if (complete) emptyList() else missing
+                // What a complete page no longer lists goes to the history, which keeps the past for [HISTORY_DAYS].
+                val gone = if (complete) missing.map { it.copy(goneAt = observedAt) } else emptyList()
+                val historyKeys = HashSet<String>()
+                val history = (gone + previous?.history.orEmpty())
+                    .filter { it.presentationKey !in incomingKeys && historyKeys.add(it.presentationKey) }
+                    .filter { it.goneAt?.isAfter(observedAt.minus(java.time.Duration.ofDays(HISTORY_DAYS))) == true }
+                    .take(MAX_HISTORY)
+                val incremental = next.copy(notices = (listed + retained).take(MAX_NOTICES), history = history)
                 persist(incremental)
                 mutableSnapshot.value = incremental
             }
@@ -153,17 +174,14 @@ class FileExtensionPostponementStore(
      */
     private suspend fun byTitle(
         source: ExtensionSelectionKey?, notice: ExtensionPostponementNotice, mappings: List<ExternalMappingEntity>,
+        names: suspend (ExtensionSelectionKey) -> List<NamedSeries>,
     ): Int? {
         if (source?.providerId != "aniworld" || notice.providerSeriesKey != null) return null
         if (notice.installmentKind != ObservationInstallmentKind.EPISODE) return null
         val season = notice.navigationSeason ?: notice.sourceSeason ?: return null
         val folded = com.axiel7.anihyou.release.core.matching.SearchTitleFolding.fold(notice.title)
         if (folded.isEmpty()) return null
-        val labels = database.matchingDao()
-            .labelsOf(source.sourceId, source.extensionId, source.publisherId, source.providerId, MAX_LABELS, 0)
-        val keys = PostponementTitles.resolve(folded, labels.map { label ->
-            NamedSeries(label.providerSeriesKey, listOf(label.titleNormalized) + label.aliasesPayload.lines().filter { it.isNotBlank() })
-        })
+        val keys = PostponementTitles.resolve(folded, names(source))
         val bound = keys.associateWith { key ->
             mappings.filter { it.siteSlug == key && isAcceptedSeason(it) }.associateBy({ it.navigationSeason!! }, { it.externalId!!.toInt() })
         }
@@ -236,39 +254,44 @@ class FileExtensionPostponementStore(
 
     private fun encode(value: ExtensionPostponementSnapshot): JsonObject = JsonObject(
         linkedMapOf(
-            "schemaVersion" to JsonPrimitive(2),
+            "schemaVersion" to JsonPrimitive(3),
             "source" to encodeKey(value.source),
             "releaseGeneration" to JsonPrimitive(value.releaseGeneration),
             "packageDigest" to nullable(value.packageDigest),
             "packageGeneration" to (value.packageGeneration?.let(::JsonPrimitive) ?: JsonNull),
             "observedAt" to nullable(value.observedAt?.toString()),
-            "notices" to JsonArray(value.notices.map { notice ->
-                JsonObject(linkedMapOf(
-                    "title" to JsonPrimitive(notice.title),
-                    "sourceSeason" to (notice.sourceSeason?.let(::JsonPrimitive) ?: JsonNull),
-                    "navigationSeason" to (notice.navigationSeason?.let(::JsonPrimitive) ?: JsonNull),
-                    "installmentNumber" to nullable(notice.installmentNumber),
-                    "installmentKind" to JsonPrimitive(notice.installmentKind.name),
-                    "track" to JsonPrimitive(notice.track.name),
-                    "marker" to JsonPrimitive(notice.marker.name),
-                    "rawText" to nullable(notice.rawText),
-                    "providerSeriesKey" to nullable(notice.providerSeriesKey),
-                    "mediaId" to (notice.mediaId?.let(::JsonPrimitive) ?: JsonNull),
-                ))
-            }),
+            "notices" to JsonArray(value.notices.map(::encodeNotice)),
+            "history" to JsonArray(value.history.map(::encodeNotice)),
         ),
     )
 
+    private fun encodeNotice(notice: ExtensionPostponementNotice): JsonObject = JsonObject(linkedMapOf(
+        "title" to JsonPrimitive(notice.title),
+        "sourceSeason" to (notice.sourceSeason?.let(::JsonPrimitive) ?: JsonNull),
+        "navigationSeason" to (notice.navigationSeason?.let(::JsonPrimitive) ?: JsonNull),
+        "installmentNumber" to nullable(notice.installmentNumber),
+        "installmentKind" to JsonPrimitive(notice.installmentKind.name),
+        "track" to JsonPrimitive(notice.track.name),
+        "marker" to JsonPrimitive(notice.marker.name),
+        "rawText" to nullable(notice.rawText),
+        "providerSeriesKey" to nullable(notice.providerSeriesKey),
+        "mediaId" to (notice.mediaId?.let(::JsonPrimitive) ?: JsonNull),
+        "firstSeenAt" to nullable(notice.firstSeenAt?.toString()),
+        "goneAt" to nullable(notice.goneAt?.toString()),
+    ))
+
     private fun decode(bytes: ByteArray): ExtensionPostponementSnapshot {
         val root = ExtensionWireCodec.parseStrictJson(bytes, MAX_BYTES).jsonObject
+        val schema = root.getValue("schemaVersion").jsonPrimitive.int
+        require(schema in 1..3)
         require(root.keys == setOf(
             "schemaVersion", "source", "releaseGeneration", "packageDigest",
             "packageGeneration", "observedAt", "notices",
-        ))
-        val schema = root.getValue("schemaVersion").jsonPrimitive.int
-        require(schema in 1..2)
+        ) + (if (schema >= 3) setOf("history") else emptySet()))
         val notices = root.getValue("notices").jsonArray
         require(notices.size <= MAX_NOTICES)
+        val history = root["history"]?.jsonArray.orEmpty()
+        require(history.size <= MAX_HISTORY)
         return ExtensionPostponementSnapshot(
             source = decodeKey(root.getValue("source")),
             releaseGeneration = root.getValue("releaseGeneration").jsonPrimitive.long.also {
@@ -279,29 +302,35 @@ class FileExtensionPostponementStore(
                 require(it >= 0)
             },
             observedAt = stringOrNull(root.getValue("observedAt"))?.let(Instant::parse),
-            notices = notices.map { element ->
-                val item = element.jsonObject
-                val noticeKeys = setOf(
-                    "title", "sourceSeason", "navigationSeason", "installmentNumber",
-                    "track", "marker", "rawText", "providerSeriesKey", "mediaId",
-                ) + (if (schema == 2) setOf("installmentKind") else emptySet())
-                require(item.keys == noticeKeys)
-                ExtensionPostponementNotice(
-                    title = item.getValue("title").jsonPrimitive.content,
-                    sourceSeason = intOrNull(item.getValue("sourceSeason")),
-                    navigationSeason = intOrNull(item.getValue("navigationSeason")),
-                    installmentNumber = stringOrNull(item.getValue("installmentNumber")),
-                    track = ObservationTrack.valueOf(item.getValue("track").jsonPrimitive.content),
-                    marker = ObservationScheduleMarker.valueOf(item.getValue("marker").jsonPrimitive.content),
-                    rawText = stringOrNull(item.getValue("rawText")),
-                    providerSeriesKey = stringOrNull(item.getValue("providerSeriesKey")),
-                    mediaId = intOrNull(item.getValue("mediaId")),
-                    // Legacy cache preserves display text but cannot infer season/film authority.
-                    installmentKind = if (schema == 2) ObservationInstallmentKind.valueOf(
-                        item.getValue("installmentKind").jsonPrimitive.content,
-                    ) else ObservationInstallmentKind.UNKNOWN,
-                )
-            },
+            notices = notices.map { decodeNotice(it, schema) },
+            history = history.map { decodeNotice(it, schema) },
+        )
+    }
+
+    private fun decodeNotice(element: JsonElement, schema: Int): ExtensionPostponementNotice {
+        val item = element.jsonObject
+        val noticeKeys = setOf(
+            "title", "sourceSeason", "navigationSeason", "installmentNumber",
+            "track", "marker", "rawText", "providerSeriesKey", "mediaId",
+        ) + (if (schema >= 2) setOf("installmentKind") else emptySet()) +
+            (if (schema >= 3) setOf("firstSeenAt", "goneAt") else emptySet())
+        require(item.keys == noticeKeys)
+        return ExtensionPostponementNotice(
+            title = item.getValue("title").jsonPrimitive.content,
+            sourceSeason = intOrNull(item.getValue("sourceSeason")),
+            navigationSeason = intOrNull(item.getValue("navigationSeason")),
+            installmentNumber = stringOrNull(item.getValue("installmentNumber")),
+            track = ObservationTrack.valueOf(item.getValue("track").jsonPrimitive.content),
+            marker = ObservationScheduleMarker.valueOf(item.getValue("marker").jsonPrimitive.content),
+            rawText = stringOrNull(item.getValue("rawText")),
+            providerSeriesKey = stringOrNull(item.getValue("providerSeriesKey")),
+            mediaId = intOrNull(item.getValue("mediaId")),
+            // Legacy cache preserves display text but cannot infer season/film authority.
+            installmentKind = if (schema >= 2) ObservationInstallmentKind.valueOf(
+                item.getValue("installmentKind").jsonPrimitive.content,
+            ) else ObservationInstallmentKind.UNKNOWN,
+            firstSeenAt = item["firstSeenAt"]?.let(::stringOrNull)?.let(Instant::parse),
+            goneAt = item["goneAt"]?.let(::stringOrNull)?.let(Instant::parse),
         )
     }
 
@@ -328,6 +357,9 @@ class FileExtensionPostponementStore(
         const val FILE_NAME = "postponements-v1.json"
         const val MAX_BYTES = 512 * 1024
         const val MAX_NOTICES = 512
+        const val MAX_HISTORY = 256
+        /** How long a change the source no longer lists stays in the history. */
+        const val HISTORY_DAYS = 30L
         const val MAX_LABELS = 2000
         val SHA256 = Regex("[0-9a-f]{64}")
     }

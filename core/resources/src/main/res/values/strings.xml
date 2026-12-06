@@ -261,7 +261,7 @@
     <string name="postponements">Schedule changes</string>
     <string name="postponements_empty">No schedule changes from the active extension.</string>
     <string name="postponements_unassigned">Without a verified AniList match</string>
-    <string name="postponements_last_updated">Last updated: %1$s</string>
+    <string name="postponements_last_updated">Updated %1$s</string>
     <string name="postponements_season">S%1$d</string>
     <string name="postponements_episode">E%1$s</string>
     <string name="postponements_film">Film %1$s</string>
@@ -826,6 +826,20 @@
     <string name="allow_end_notification">Allow finished notification</string>
     <string name="postponements_search">Search postponements</string>
     <string name="postponements_no_results">No results for “%1$s”</string>
+    <string name="postponements_updated_just_now">Updated just now</string>
+    <string name="postponements_refreshing">Checking the source…</string>
+    <string name="postponements_refresh_timeout">The source did not answer. Showing the last known state.</string>
+    <plurals name="postponements_count">
+        <item quantity="one">%d change</item>
+        <item quantity="other">%d changes</item>
+    </plurals>
+    <string name="postponements_filter_all">All</string>
+    <string name="postponements_section_current">Current</string>
+    <string name="postponements_unassigned_hint">Not matched to an AniList entry yet</string>
+    <string name="postponements_section_past">No longer listed · last 30 days</string>
+    <string name="postponements_since">Listed since %1$s</string>
+    <string name="postponements_gone_since">Removed by the source on %1$s</string>
+    <string name="postponements_new">New</string>
     <string name="navigation_unknown_progress">Watched progress is unknown. Add or update your list entry.</string>
     <string name="calendar_style_list">List</string>
     <string name="calendar_style_tabs">Weekday tabs</string>
