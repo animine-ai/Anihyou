@@ -11,6 +11,7 @@ import com.axiel7.anihyou.release.core.extension.ProviderNavigationTargetV1
 import java.security.MessageDigest
 import java.time.Clock
 import java.util.concurrent.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
@@ -32,7 +33,8 @@ class ProductionNavigationDispatcher(
     suspend fun navigateWithProvenance(request: NavigationContextV1, generation: String): NavigationDispatchResult? {
         require(generation.isNotBlank() && generation.length <= 128)
         NavigationWireCodecV1.encodeContext(request)
-        if (!ExtensionExecutionSlot.active.compareAndSet(false, true)) return null
+        // A tap must not fail because a background refresh holds the guest slot: wait for it, within reason.
+        if (!acquireSlot()) return null
         try {
         val extension = repository.loadUsable(request.providerId) ?: return null
         val capability = when (request.targetKind) {
@@ -76,6 +78,15 @@ class ProductionNavigationDispatcher(
         }
     }
 
+    private suspend fun acquireSlot(): Boolean {
+        val deadline = System.nanoTime() + SLOT_WAIT_NANOS
+        while (!ExtensionExecutionSlot.active.compareAndSet(false, true)) {
+            if (System.nanoTime() > deadline) return false
+            delay(50)
+        }
+        return true
+    }
+
     private suspend fun invoke(digest: String, module: ByteArray, export: String, input: ByteArray): ByteArray {
         val limits = if (export == "plan_navigation") PLAN_LIMITS else PARSE_LIMITS
         require(input.size <= limits.maxInputBytes)
@@ -89,7 +100,14 @@ class ProductionNavigationDispatcher(
 
     private companion object {
         val PLAN_LIMITS = ExtensionExecutionLimits(256 * 1024, 64 * 1024, 32 * 1024 * 1024, 10_000_000, ExtensionHostCoordinator.DEADLINE_MILLIS)
-        val PARSE_LIMITS = ExtensionExecutionLimits(4 * 1024 * 1024, 64 * 1024, 32 * 1024 * 1024, 10_000_000, ExtensionHostCoordinator.DEADLINE_MILLIS)
+        /**
+         * A provider page is parsed whole. AniWorld's redesigned series pages cost 11 to 28 million fuel (measured with
+         * tools/arex-cli: Solo Leveling 11.5M, Blue Box 15.2M, One Piece 27.6M), so the 10 million of before failed every
+         * long series and the streaming link opened nothing. Navigation gets the ceiling release parsing gets.
+         */
+        val PARSE_LIMITS = ExtensionExecutionLimits(4 * 1024 * 1024, 64 * 1024, 32 * 1024 * 1024,
+            ExtensionHostCoordinator.MAX_PARSE_FUEL_GRANT, ExtensionHostCoordinator.DEADLINE_MILLIS)
+        const val SLOT_WAIT_NANOS = 20_000_000_000L
         fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it.toInt() and 255) }
     }
