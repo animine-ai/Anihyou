@@ -189,10 +189,21 @@ fn run_refresh(args: &Args, package: &runtime::Package, limits: &runtime::Limits
         }
         responses.push(fetched.envelope(id, Some(role)));
     }
-    let input = json!({"schemaVersion": 1, "context": context, "responses": responses});
-    let (output, metrics) = package.parse(&input, limits)?;
-    eprintln!("parse  {metrics}");
-    report_parse(&output, args.flag("--json"))
+    // The host parses each response in its own call with its own fuel (ExtensionHostCoordinator), so this does too:
+    // the fuel shown per response is what the app grants and spends.
+    let mut observations = Vec::new();
+    let mut reports = Vec::new();
+    for response in responses {
+        let input = json!({"schemaVersion": 1, "context": context, "responses": [response]});
+        let (output, metrics) = package.parse(&input, limits)?;
+        eprintln!("parse  {:<24} {}", response["requestId"].as_str().unwrap_or("?"), metrics);
+        if let Some(error) = output.get("error") {
+            bail!("the guest refused the input: {error}");
+        }
+        observations.extend(output["observations"].as_array().cloned().unwrap_or_default());
+        reports.extend(output["responseReports"].as_array().cloned().unwrap_or_default());
+    }
+    report_parse(&json!({"schemaVersion": 1, "observations": observations, "responseReports": reports}), args.flag("--json"))
 }
 
 fn report_parse(output: &Value, as_json: bool) -> Result<()> {
@@ -227,7 +238,8 @@ fn report_parse(output: &Value, as_json: bool) -> Result<()> {
             o["installment"]["kind"].as_str().map_or("", |k| if k == "EPISODE" { "E" } else { k }),
             o["installment"]["number"].as_str().unwrap_or("?"),
             o["track"].as_str().unwrap_or("?"),
-            o["parsedTimestamp"].as_str().or(o["sourceDateText"].as_str()).unwrap_or("-"),
+            o["parsedTimestamp"].as_str().map(str::to_owned).or_else(|| o["sourceDateText"].as_str().map(|d|
+                o["sourceTimeText"].as_str().map_or(d.to_owned(), |t| format!("{d} {t}")))).unwrap_or_else(|| "-".into()),
             if o["approximate"].as_bool() == Some(true) { " ~" } else { "" },
             marker);
     }
