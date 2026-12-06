@@ -28,6 +28,11 @@ data class CalendarUiState(
     val releaseByMediaId: Map<Int, List<ReleaseUiCalendarItem>> = emptyMap(),
     val providerOnlyByDate: Map<LocalDate, List<ReleaseUiCalendarItem>> = emptyMap(),
     val fetchFromNetwork: Boolean = false,
+    /**
+     * The first complete window is there (or failed). Until then the list shows placeholders only, so rows never appear one
+     * day at a time; a calendar kept from an earlier visit is ready at once.
+     */
+    val contentReady: Boolean = true,
     override val page: Int = 1,
     override val hasNextPage: Boolean = true,
     override val isLoading: Boolean = true,

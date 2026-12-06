@@ -161,7 +161,9 @@ fun CalendarViewContent(
     val pullToRefreshState = rememberPullToRefreshState()
     var showEditSheet by remember { mutableStateOf(false) }
 
-    val listState = rememberLazyListState()
+    // The list opens where it is going to be: on today on the first visit, on the remembered row later. A list that first
+    // shows yesterday and then jumps is exactly the flicker a complete calendar avoids.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = remember { uiState.initialListIndex() })
 
     // Every visit of the tab starts on today, not only the first one after the app opened.
     LaunchedEffect(Unit) { event?.onScreenEntered() }
@@ -348,6 +350,23 @@ internal fun AppBarActions(
     }
 }
 
+/** Where the list starts: today on a first visit, the remembered row on a later one, the top while nothing is loaded. */
+internal fun CalendarUiState.initialListIndex(): Int {
+    if (!contentReady) return 0
+    if (autoScrollToToday) return if (todayAnchorReady) todayFirstItemIndex else 0
+    val anchor = CalendarFocusMemory.listAnchor ?: return if (todayAnchorReady) todayFirstItemIndex else 0
+    var index = 0
+    for (day in presentationDays()) {
+        if ("date-${day.date}" == anchor.key) return index
+        index++
+        for (row in day.rows) {
+            if (row.key == anchor.key) return index
+            index++
+        }
+    }
+    return if (todayAnchorReady) todayFirstItemIndex else 0
+}
+
 internal fun CalendarUiState.sourceIsMain(): Boolean =
     providerRowsByDate.values.any { rows -> rows.any { it.isAuthoritative } }
 
@@ -528,7 +547,12 @@ private fun ListView(
     // animated scroll that then marked itself done left the list on whatever day was at that index at that moment.
     // A scroll to today is clamped while there are not yet enough items behind it to fill the screen (cold start: today's
     // page arrives after yesterday's), so the size of the content is part of the key and the focus is applied again.
-    val totalItems = uiState.presentationDays().sumOf { it.rows.size + 1 }
+    // Built once per change of the data, not once per use below (it groups and sorts every row of the window).
+    val days = remember(
+        uiState.weeklyAnime, uiState.extraMedia, uiState.providerRowsByDate, uiState.providerOnlyByDate,
+        uiState.onMyList, uiState.showAniListExtras, uiState.combineSimultaneousTracks, uiState.today,
+    ) { uiState.presentationDays() }
+    val totalItems = days.sumOf { it.rows.size + 1 }
     var trackAnchor by remember { mutableStateOf(false) }
     LaunchedEffect(uiState.todayAnchorReady, uiState.autoScrollToToday, uiState.todayFirstItemIndex, totalItems) {
         if (uiState.todayAnchorReady && uiState.autoScrollToToday) {
@@ -541,7 +565,6 @@ private fun ListView(
         }
     }
     // Back on the calendar later in the same run: go to the row the user last looked at, not to today.
-    val days = uiState.presentationDays()
     LaunchedEffect(totalItems, uiState.todayAnchorReady, uiState.autoScrollToToday, uiState.isLoading) {
         if (trackAnchor || uiState.autoScrollToToday) return@LaunchedEffect
         val anchor = CalendarFocusMemory.listAnchor
@@ -584,7 +607,7 @@ private fun ListView(
         contentPadding = contentPadding,
         state = listState,
     ) {
-        uiState.presentationDays().forEach { day ->
+        if (uiState.contentReady) days.forEach { day ->
             stickyHeader(key = "date-${day.date}") {
                 StickyHeader(
                     mediaList = day.rows.mapNotNull { it.media }.distinctBy { it.id }.toImmutableList(),
@@ -625,7 +648,7 @@ private fun ListView(
                 )
             }
         }
-        if (uiState.isLoading && uiState.presentationDays().all { it.rows.isEmpty() }) {
+        if (!uiState.contentReady || (uiState.isLoading && days.all { it.rows.isEmpty() })) {
             item {
                 CalendarBannerPlaceholder(modifier = Modifier.padding(bottom = 8.dp))
             }

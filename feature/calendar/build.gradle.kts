@@ -13,4 +13,5 @@ dependencies {
     implementation(project(":feature:editmedia"))
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

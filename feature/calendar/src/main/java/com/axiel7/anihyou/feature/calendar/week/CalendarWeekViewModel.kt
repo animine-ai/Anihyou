@@ -30,8 +30,37 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** More pages than this for one day are not expected (50 per page); the guard keeps a misbehaving API from looping. */
-private const val MAX_PAGES_PER_DAY = 12
+/** More pages than this for one week are not expected (50 per page); the guard keeps a misbehaving API from looping. */
+private const val MAX_PAGES_PER_WEEK = 30
+
+/** A week of an earlier visit older than this is renewed in the background when it is shown again. */
+private val WEEK_REVALIDATE_AFTER: java.time.Duration = java.time.Duration.ofMinutes(10)
+
+/**
+ * The weeks the week calendar loaded in this process. A release calendar hardly changes within hours: a week that comes
+ * back is shown at once, complete, and renewed in the background when it is older than [WEEK_REVALIDATE_AFTER].
+ */
+internal object CalendarWeekSessionCache {
+    data class Entry(
+        val onMyList: Boolean?,
+        val airingEvents: Map<LocalDate, List<CalendarAiringEvent>>,
+        val extraMedia: Map<Int, ExploreMedia>,
+        val savedAt: java.time.Instant,
+    )
+
+    private val weeks = java.util.concurrent.ConcurrentHashMap<LocalDate, Entry>()
+
+    fun get(weekStart: LocalDate, onMyList: Boolean?): Entry? = weeks[weekStart]?.takeIf { it.onMyList == onMyList }
+
+    /** The list filter the last week was loaded with; the restored state starts with it, so it is not loaded twice. */
+    @Volatile var lastFilter: Boolean? = null
+
+    fun put(weekStart: LocalDate, entry: Entry) {
+        weeks[weekStart] = entry
+        // A handful of weeks is all a visit pages through; older ones go.
+        if (weeks.size > 6) weeks.keys.sorted().take(weeks.size - 6).forEach(weeks::remove)
+    }
+}
 
 /**
  * The week calendar. Besides the AniList airing events of the days it reads the rows of the active release source, as the
@@ -51,7 +80,18 @@ class CalendarWeekViewModel(
     override val initialState = localToday().let { today ->
         // The day the user looked at stays across a visit elsewhere in the same run; a new run starts on today.
         val selected = CalendarFocusMemory.weekSelected ?: today
-        CalendarWeekUiState(weekStart = weekStartOf(selected), selectedDate = selected, today = today)
+        val weekStart = weekStartOf(selected)
+        val base = CalendarWeekUiState(weekStart = weekStart, selectedDate = selected, today = today)
+        val lastFilter = CalendarWeekSessionCache.lastFilter
+        CalendarWeekSessionCache.get(weekStart, lastFilter)?.let { cached ->
+            base.copy(
+                onMyList = lastFilter,
+                airingEvents = cached.airingEvents,
+                loadedDays = base.days.toSet(),
+                extraMedia = cached.extraMedia,
+                isLoading = false,
+            )
+        } ?: base
     }
 
     private val displayAdult = defaultPreferencesRepository.displayAdult
@@ -73,16 +113,24 @@ class CalendarWeekViewModel(
     private fun showWeekOf(weekStart: LocalDate) {
         CalendarFocusMemory.weekSelected = weekStart.plusDays(mutableUiState.value.selectedDate.dayOfWeek.value - 1L)
             .takeIf { it != localToday() }
+        val cached = CalendarWeekSessionCache.get(weekStart, mutableUiState.value.onMyList)
         mutableUiState.update {
             it.copy(
                 weekStart = weekStart,
                 selectedDate = weekStart.plusDays(it.selectedDate.dayOfWeek.value - 1L),
                 today = localToday(),
-                loadedDays = emptySet(),
+                airingEvents = if (cached != null) it.airingEvents + cached.airingEvents else it.airingEvents,
+                extraMedia = if (cached != null) cached.extraMedia + it.extraMedia else it.extraMedia,
+                loadedDays = if (cached != null) (0L..6L).map { day -> weekStart.plusDays(day) }.toSet() else emptySet(),
                 fetchFromNetwork = false,
             )
         }
-        loadWeek()
+        if (cached == null) loadWeek() else revalidateIfStale(cached)
+    }
+
+    private fun revalidateIfStale(cached: CalendarWeekSessionCache.Entry) {
+        if (java.time.Duration.between(cached.savedAt, clock.instant()) > WEEK_REVALIDATE_AFTER) loadWeek(network = true)
+        else loadMissingMediaOfWeek()
     }
 
     override fun goToToday() {
@@ -91,16 +139,26 @@ class CalendarWeekViewModel(
         CalendarFocusMemory.weekSelected = null
         mutableUiState.update { it.copy(weekStart = weekStartOf(today), selectedDate = today, today = today) }
         if (reload) {
-            mutableUiState.update { it.copy(loadedDays = emptySet(), fetchFromNetwork = false) }
-            loadWeek()
+            val cached = CalendarWeekSessionCache.get(weekStartOf(today), mutableUiState.value.onMyList)
+            if (cached != null) {
+                mutableUiState.update {
+                    it.copy(airingEvents = it.airingEvents + cached.airingEvents, extraMedia = cached.extraMedia + it.extraMedia,
+                        loadedDays = it.days.toSet(), fetchFromNetwork = false)
+                }
+                revalidateIfStale(cached)
+            } else {
+                mutableUiState.update { it.copy(loadedDays = emptySet(), fetchFromNetwork = false) }
+                loadWeek()
+            }
         }
     }
 
     override fun refresh() {
         AppLog.i("calendar") { "week refresh: ${uiState.value.weekStart} asked again, extension refresh scheduled=${extensionRefreshScheduler != null}" }
         extensionRefreshScheduler?.scheduleNow()
-        mutableUiState.update { it.copy(fetchFromNetwork = true, loadedDays = emptySet(), today = localToday()) }
-        loadWeek()
+        // The week stays on screen and is exchanged in one step when the new one is complete.
+        mutableUiState.update { it.copy(fetchFromNetwork = true, today = localToday()) }
+        loadWeek(network = true)
     }
 
     override fun onUpdateListEntry(newListEntry: BasicMediaListEntry?) {
@@ -129,58 +187,69 @@ class CalendarWeekViewModel(
         mutableUiState.update { it.copy(selectedItem = value) }
     }
 
-    /** The shown week, the selected day first so the list the user looks at fills before the counts of the other days. */
-    private fun loadWeek() {
+    /**
+     * The shown week in one range request (pages of 50) instead of one request per day. The days are exchanged in a single
+     * state change when the week is complete, so the strip and the list never fill up one day at a time; a failure keeps
+     * what is shown and names the error.
+     */
+    private fun loadWeek(network: Boolean = mutableUiState.value.fetchFromNetwork) {
         loadJob?.cancel()
         val state = mutableUiState.value
-        val order = (listOf(state.selectedDate) + state.days).distinct().filter { it in state.days }
+        val weekStart = state.weekStart
+        val days = state.days
+        val listFilter = state.onMyList
         mutableUiState.update { it.copy(isLoading = true) }
         loadJob = viewModelScope.launch {
+            val started = System.nanoTime()
             val adult = displayAdult.first() == true
-            for (date in order) {
-                if (!loadDay(date, adult)) break
+            val start = weekStart.atStartOfDay().toTimestamp(isEndOfDay = false)
+            val end = weekStart.plusDays(6).atStartOfDay().toTimestamp(isEndOfDay = true)
+            val collected = ArrayList<CalendarAiringEvent>()
+            var page = 1
+            while (page <= MAX_PAGES_PER_WEEK) {
+                val result = mediaRepository.getCalendarAiringEventsPage(
+                    airingAtGreater = start,
+                    airingAtLesser = end,
+                    onMyList = listFilter,
+                    isAdult = adult,
+                    page = page,
+                    perPage = 50,
+                    fetchFromNetwork = network,
+                ).first { it !is PagedResult.Loading }
+                when (result) {
+                    is PagedResult.Success -> {
+                        collected += result.list
+                        if (!result.hasNextPage) break
+                        page += 1
+                    }
+                    is PagedResult.Error -> {
+                        AppLog.w("calendar") { "week $weekStart page $page failed: ${result.message}" }
+                        mutableUiState.update { it.copy(error = result.message, isLoading = false, fetchFromNetwork = false) }
+                        return@launch
+                    }
+                    PagedResult.Loading -> return@launch
+                }
             }
-            mutableUiState.update { it.copy(isLoading = false, fetchFromNetwork = false) }
+            val zone = ZoneId.systemDefault()
+            val byDay = collected.uniqueAiringEvents().groupBy { it.localDate(zone) }
+            val week = days.associateWith { byDay[it].orEmpty() }
+            mutableUiState.update {
+                it.copy(
+                    airingEvents = it.airingEvents.filterKeys { date -> date !in week } + week,
+                    loadedDays = it.loadedDays + days,
+                    isLoading = false,
+                    fetchFromNetwork = false,
+                )
+            }
+            AppLog.i("calendar") {
+                "week $weekStart loaded: ${collected.size} airings in $page page(s), ${(System.nanoTime() - started) / 1_000_000} ms"
+            }
+            CalendarWeekSessionCache.lastFilter = listFilter
+            CalendarWeekSessionCache.put(weekStart, CalendarWeekSessionCache.Entry(
+                listFilter, week, mutableUiState.value.extraMedia, clock.instant(),
+            ))
             loadMissingMediaOfWeek()
         }
-    }
-
-    /** All pages of one day. False when the day could not be loaded, which ends the week's load with the error shown. */
-    private suspend fun loadDay(date: LocalDate, adult: Boolean): Boolean {
-        val start = date.atStartOfDay().toTimestamp(isEndOfDay = false)
-        val end = date.atStartOfDay().toTimestamp(isEndOfDay = true)
-        var collected = emptyList<CalendarAiringEvent>()
-        var page = 1
-        while (page <= MAX_PAGES_PER_DAY) {
-            val query = mutableUiState.value
-            val result = mediaRepository.getCalendarAiringEventsPage(
-                airingAtGreater = start,
-                airingAtLesser = end,
-                onMyList = query.onMyList,
-                isAdult = adult,
-                page = page,
-                perPage = 50,
-                fetchFromNetwork = query.fetchFromNetwork,
-            ).first { it !is PagedResult.Loading }
-            when (result) {
-                is PagedResult.Success -> {
-                    // Page 1 replaces the day, later pages add to it; one schedule entry is never listed twice.
-                    collected = (collected + result.list).uniqueAiringEvents()
-                    mutableUiState.update { it.copy(airingEvents = it.airingEvents + (date to collected)) }
-                    if (!result.hasNextPage) break
-                    page += 1
-                }
-                is PagedResult.Error -> {
-                    AppLog.w("calendar") { "week day $date page $page failed: ${result.message}" }
-                    mutableUiState.update { it.copy(error = result.message, isLoading = false) }
-                    return false
-                }
-                PagedResult.Loading -> return false
-            }
-        }
-        mutableUiState.update { it.copy(loadedDays = it.loadedDays + date) }
-        loadMissingMediaOfWeek()
-        return true
     }
 
     private fun loadMissingMediaOfWeek() {
@@ -249,18 +318,25 @@ class CalendarWeekViewModel(
             .onEach { value -> mutableUiState.update { it.copy(combineSimultaneousTracks = value == true) } }
             .launchIn(viewModelScope)
 
-        // The list filter changes what AniList is asked for, so the week is loaded again; the first value is the one the
-        // week is loaded with anyway.
+        // The list filter changes what AniList is asked for. Its first value decides whether the week kept from an earlier
+        // visit can stay (it is renewed in the background when it is old) or the week is loaded now.
+        var firstFilter = true
         defaultPreferencesRepository.calendarOnMyList
             .distinctUntilChanged()
             .onEach { value ->
-                if (value != mutableUiState.value.onMyList) {
-                    mutableUiState.update { it.copy(onMyList = value, loadedDays = emptySet()) }
-                    loadWeek()
+                val first = firstFilter
+                firstFilter = false
+                val state = mutableUiState.value
+                val cached = CalendarWeekSessionCache.get(state.weekStart, value)
+                when {
+                    first && value == state.onMyList && cached != null && state.loadedDays.containsAll(state.days) ->
+                        revalidateIfStale(cached)
+                    value != state.onMyList || first -> {
+                        mutableUiState.update { it.copy(onMyList = value, loadedDays = emptySet()) }
+                        loadWeek()
+                    }
                 }
             }
             .launchIn(viewModelScope)
-
-        loadWeek()
     }
 }

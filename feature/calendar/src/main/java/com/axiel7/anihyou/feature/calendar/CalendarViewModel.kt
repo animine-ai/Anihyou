@@ -16,7 +16,11 @@ import com.axiel7.anihyou.core.model.media.CalendarAiringEvent
 import com.axiel7.anihyou.core.model.media.uniqueAiringEvents
 import com.axiel7.anihyou.core.network.fragment.BasicMediaListEntry
 import com.axiel7.anihyou.core.network.fragment.ExploreMedia
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -46,11 +50,29 @@ class CalendarViewModel(
     private val extensionRefreshScheduler: com.axiel7.anihyou.release.core.api.ExtensionReleaseRefreshScheduler? = null,
 ) : PagedUiStateViewModel<CalendarUiState>(), CalendarEvent {
 
-    override val initialState = CalendarUiState(
+    /**
+     * The calendar of the last visit in this process, if it is of today. A release calendar hardly changes within hours, so
+     * it is shown at once, complete, and renewed in the background: nothing is built up row by row in front of the user.
+     */
+    private val cached: CalendarSessionCache.Snapshot? = CalendarSessionCache.snapshot
+        ?.takeIf { it.state.today == nowLocalDateTime().toLocalDate() }
+
+    override val initialState = cached?.state?.copy(
+        selectedItem = null,
+        error = null,
+        isLoading = false,
+        fetchFromNetwork = false,
+        // The window is loaded; only scrolling past its end asks for more days.
+        hasNextPage = false,
+        autoScrollToToday = !CalendarFocusMemory.todayFocused,
+    ) ?: CalendarUiState(
         day = nowLocalDateTime().minusDays(1),
         today = nowLocalDateTime().toLocalDate(),
         // Today is focused when the app is opened. A screen that comes back later in the same run keeps the user's position.
         autoScrollToToday = !CalendarFocusMemory.todayFocused,
+        // The first window comes in one piece from [loadWindow], not day by day through the paging below.
+        hasNextPage = false,
+        contentReady = false,
     )
 
     private fun nowLocalDateTime(): LocalDateTime =
@@ -164,19 +186,124 @@ class CalendarViewModel(
     }
 
     override fun refresh() {
-        AppLog.i("calendar") { "pull to refresh: AniList days reset, extension refresh scheduled=${extensionRefreshScheduler != null}" }
+        AppLog.i("calendar") { "pull to refresh: AniList window renewed in place, extension refresh scheduled=${extensionRefreshScheduler != null}" }
         extensionRefreshScheduler?.scheduleNow()
-        mutableUiState.update {
-            it.copy(
-                fetchFromNetwork = true,
-                day = nowLocalDateTime().minusDays(1),
-                weeklyAnime = mutableMapOf(),
-                page = 1,
-                hasNextPage = true,
-                isLoading = true,
-                autoScrollToToday = false,
-            )
+        // What is shown stays until the new window is complete; then it is exchanged in one step.
+        mutableUiState.update { it.copy(fetchFromNetwork = true, isLoading = true, autoScrollToToday = false) }
+        loadWindow(network = true, userRefresh = true)
+    }
+
+    private var windowJob: Job? = null
+
+    /** Whether the rows of the release source have arrived once; the first window waits a moment for them. */
+    private val releaseRowsArrived = MutableStateFlow(false)
+
+    /**
+     * The days from yesterday to the last loaded day, in one range request (pages of 50, one after another) instead of one
+     * request per day, together with the covers of source entries that no AniList day holds. The result replaces those days
+     * in a single state change, so the list does not grow and reorder in front of the user. A failure keeps what is shown.
+     */
+    private fun loadWindow(network: Boolean, userRefresh: Boolean = false) {
+        windowJob?.cancel()
+        windowJob = viewModelScope.launch {
+            val started = System.nanoTime()
+            val from = today.minusDays(1)
+            val to = maxOf(mutableUiState.value.day.toLocalDate(), today)
+            val listFilter = onMyList.first()
+            val adult = displayAdult.first() == true
+            val events = fetchRange(from, to, listFilter, adult, network)
+            if (events == null) {
+                mutableUiState.update {
+                    it.copy(isLoading = false, fetchFromNetwork = false, contentReady = true,
+                        error = if (userRefresh || !it.contentReady) it.error ?: WINDOW_FAILED else it.error)
+                }
+                return@launch
+            }
+            // The rows of the source decide which AniList entries show; they come from the database and are normally
+            // there already. The first window waits briefly for them, so rows are not replaced right after they appear.
+            if (!mutableUiState.value.contentReady) {
+                withTimeoutOrNull(RELEASE_ROWS_WAIT_MILLIS) { releaseRowsArrived.first { it } }
+            }
+            val known = events.asSequence().map { it.media.id }.toSet()
+            val extra = fetchMissingMedia(mutableUiState.value.releaseCalendarRows.mapNotNull { it.mediaId }, known)
+            mutableUiState.update { state ->
+                val kept = state.weeklyAnime.filterKeys { it < from || it > to }.values.flatten()
+                val updatedMap = (kept + events).uniqueAiringEvents()
+                    .groupBy { it.localDate(ZoneId.systemDefault()) }
+                    .toMutableMap()
+                val knownIds = updatedMap.values.asSequence().flatten().map { it.media.id }.toSet()
+                state.copy(
+                    weeklyAnime = updatedMap,
+                    extraMedia = state.extraMedia + extra,
+                    providerOnlyByDate = state.releaseCalendarRows.providerOnlyByDate(
+                        knownMediaIds = knownIds, fallbackDate = state.day.toLocalDate(),
+                    ),
+                    day = to.atStartOfDay(),
+                    page = 1,
+                    hasNextPage = false,
+                    isLoading = false,
+                    fetchFromNetwork = false,
+                    contentReady = true,
+                    error = null,
+                ).withTodayFirstItemIndex()
+            }
+            AppLog.i("calendar") {
+                "window $from..$to network=$network events=${events.size} extraCovers=${extra.size} " +
+                    "in ${(System.nanoTime() - started) / 1_000_000} ms"
+            }
         }
+    }
+
+    /** Every airing between the two days, page after page; null if a page fails (what is shown then stays). */
+    private suspend fun fetchRange(
+        from: LocalDate, to: LocalDate, listFilter: Boolean?, adult: Boolean, network: Boolean,
+    ): List<CalendarAiringEvent>? {
+        val start = from.atStartOfDay().toTimestamp(isEndOfDay = false)
+        val end = to.atStartOfDay().toTimestamp(isEndOfDay = true)
+        val events = ArrayList<CalendarAiringEvent>()
+        var page = 1
+        while (page <= MAX_WINDOW_PAGES) {
+            val result = runCatching {
+                mediaRepository.getCalendarAiringEventsPage(
+                    airingAtGreater = start, airingAtLesser = end, onMyList = listFilter, isAdult = adult,
+                    page = page, perPage = 50, fetchFromNetwork = network,
+                ).first { it !is PagedResult.Loading }
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            when (result) {
+                is PagedResult.Success -> {
+                    events += result.list
+                    if (!result.hasNextPage) return events
+                    page++
+                }
+                is PagedResult.Error -> {
+                    AppLog.w("calendar") { "window page $page failed: ${result.message.take(200).replace('\n', ' ')}" }
+                    return null
+                }
+                else -> return null
+            }
+        }
+        return events
+    }
+
+    /** Cover and title of source entries no AniList day holds, in requests of 50; a failure only leaves them out for now. */
+    private suspend fun fetchMissingMedia(ids: Collection<Int>, known: Set<Int>): Map<Int, ExploreMedia> {
+        val state = mutableUiState.value
+        val missing = ids.filter { it > 0 && it !in known && it !in state.extraMedia && it !in requestedMedia }.distinct()
+        if (missing.isEmpty()) return emptyMap()
+        val loaded = HashMap<Int, ExploreMedia>()
+        missing.chunked(MEDIA_BY_IDS_PAGE).forEach { chunk ->
+            val result = withTimeoutOrNull(MISSING_MEDIA_WAIT_MILLIS) {
+                runCatching {
+                    mediaRepository.getMediaByIdsPage(chunk, page = 1, perPage = MEDIA_BY_IDS_PAGE)
+                        .first { it !is PagedResult.Loading }
+                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            }
+            if (result is PagedResult.Success) {
+                requestedMedia += chunk
+                result.list.forEach { loaded[it.id] = it }
+            }
+        }
+        return loaded
     }
 
     override fun refreshDay(date: LocalDate) {
@@ -277,6 +404,7 @@ class CalendarViewModel(
                 }
             }
             .onEach { rows ->
+                releaseRowsArrived.value = true
                 mutableUiState.update { state ->
                     val authoritativeRows = rows.filter { it.isAuthoritative }
                     AppLog.i("calendar") {
@@ -307,7 +435,8 @@ class CalendarViewModel(
                         ),
                     ).withTodayFirstItemIndex()
                 }
-                loadMissingMedia(rows.mapNotNull { it.mediaId })
+                // Before the first window is there, the window itself fetches these covers together with the days.
+                if (mutableUiState.value.contentReady) loadMissingMedia(rows.mapNotNull { it.mediaId })
             }
             .launchIn(viewModelScope)
 
@@ -319,27 +448,52 @@ class CalendarViewModel(
             .onEach { value -> mutableUiState.update { it.copy(combineSimultaneousTracks = value == true).withTodayFirstItemIndex() } }
             .launchIn(viewModelScope)
 
+        var firstListFilter = true
         onMyList.onEach { onMyListVal ->
-            if (mutableUiState.value.onMyList != onMyListVal) {
-                mutableUiState.update {
-                    it.copy(
-                        onMyList = onMyListVal,
-                        // Keep membership/cover metadata when the AniList day query is reset.
-                        extraMedia = it.extraMedia + it.weeklyAnime.values.asSequence().flatten()
-                            .map { event -> event.media }.associateBy { media -> media.id },
-                        weeklyAnime = mutableMapOf(),
-                        day = nowLocalDateTime().minusDays(1),
-                        todayFirstItemIndex = 0,
-                        todayAnchorReady = false,
-                        autoScrollToToday = true,
-                        page = 1,
-                        hasNextPage = true,
-                        isLoading = true,
-                    )
+            val first = firstListFilter
+            firstListFilter = false
+            val current = mutableUiState.value
+            val sameFilter = current.onMyList == onMyListVal
+            when {
+                first && current.contentReady && sameFilter -> {
+                    // The calendar of the last visit is shown; it is renewed quietly once it is older than a few minutes.
+                    val age = cached?.let { Duration.between(it.savedAt, clock.instant()) }
+                    if (age == null || age > REVALIDATE_AFTER) loadWindow(network = true)
                 }
-                loadMissingMedia(mutableUiState.value.releaseCalendarRows.mapNotNull { it.mediaId })
+                first && !current.contentReady -> {
+                    mutableUiState.update { it.copy(onMyList = onMyListVal, isLoading = true) }
+                    loadWindow(network = false)
+                }
+                sameFilter -> Unit
+                else -> {
+                    AppLog.i("calendar") { "list filter $onMyListVal: the window is loaded again" }
+                    mutableUiState.update {
+                        it.copy(
+                            onMyList = onMyListVal,
+                            // Keep membership/cover metadata when the AniList days are loaded again.
+                            extraMedia = it.extraMedia + it.weeklyAnime.values.asSequence().flatten()
+                                .map { event -> event.media }.associateBy { media -> media.id },
+                            weeklyAnime = mutableMapOf(),
+                            day = nowLocalDateTime().minusDays(1),
+                            todayFirstItemIndex = 0,
+                            todayAnchorReady = false,
+                            autoScrollToToday = true,
+                            page = 1,
+                            hasNextPage = false,
+                            isLoading = true,
+                            contentReady = false,
+                        )
+                    }
+                    loadWindow(network = false)
+                }
             }
         }.launchIn(viewModelScope)
+
+        // Whatever the calendar holds is kept for the next visit in this process.
+        mutableUiState
+            .filter { it.contentReady && !it.isLoading }
+            .onEach { CalendarSessionCache.snapshot = CalendarSessionCache.Snapshot(it, clock.instant()) }
+            .launchIn(viewModelScope)
 
         mutableUiState
             .filter { it.hasNextPage }
@@ -409,14 +563,15 @@ class CalendarViewModel(
     }
 
     private fun CalendarUiState.withTodayFirstItemIndex(): CalendarUiState {
-        val index = presentationDays().filter { it.date < today }
+        val days = presentationDays()
+        val index = days.filter { it.date < today }
             .sumOf { it.rows.size + 1 } // exactly the displayed rows plus their date header
         // The list starts at yesterday. Today is only a stable anchor once the days before it have arrived, otherwise the
         // one-shot initial focus is spent on an index that still moves and the screen stays at the top.
-        val ready = isTodayAnchorStable(day.toLocalDate(), today, hasNextPage, error)
+        val ready = contentReady && isTodayAnchorStable(day.toLocalDate(), today, hasNextPage, error)
         AppLog.d("calendar") {
             "today anchor index=$index ready=$ready loadedDay=${day.toLocalDate()} today=$today hasNext=$hasNextPage " +
-                "autoFocus=$autoScrollToToday days=${presentationDays().size}"
+                "autoFocus=$autoScrollToToday days=${days.size}"
         }
         return copy(
             todayFirstItemIndex = index,
@@ -436,3 +591,24 @@ internal fun isTodayAnchorStable(loadedDay: LocalDate, today: LocalDate, hasNext
 
 /** How many entries one request for cover and title by id asks for (AniList allows 50 per page). */
 internal const val MEDIA_BY_IDS_PAGE = 50
+
+/** A window of a few days holds a few hundred airings; this bounds a misbehaving pager. */
+private const val MAX_WINDOW_PAGES = 20
+
+/** How long the first window waits for the rows of the release source (they come from the local database). */
+private const val RELEASE_ROWS_WAIT_MILLIS = 1_500L
+
+/** How long the first window waits for the covers of source-only entries before it shows without them. */
+private const val MISSING_MEDIA_WAIT_MILLIS = 2_500L
+
+/** A calendar of the last visit older than this is renewed in the background when the screen comes back. */
+private val REVALIDATE_AFTER: Duration = Duration.ofMinutes(10)
+
+private const val WINDOW_FAILED = "The calendar could not be loaded"
+
+/** What the list calendar showed last in this process, see [CalendarViewModel.initialState]. */
+internal object CalendarSessionCache {
+    data class Snapshot(val state: CalendarUiState, val savedAt: java.time.Instant)
+
+    @Volatile var snapshot: Snapshot? = null
+}
