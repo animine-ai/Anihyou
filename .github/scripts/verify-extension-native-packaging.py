@@ -16,7 +16,7 @@ NATIVE_PATHS = ["Cargo.lock", *[f"{abi}/libarex_runtime.so" for abi in ABI_MACHI
 JNI_PREFIX = "Java_com_axiel7_anihyou_release_data_extension_WasmtimeNativeBridge_"
 JNI_METHODS = {
     "nativeValidate", "nativeExecute", "nativeCancel", "nativeMetrics",
-    "nativeRuntimeVersion", "nativeClearModuleCache",
+    "nativeRuntimeVersion", "nativeClearModuleCache", "nativeExportArtifact", "nativeImportArtifact",
 }
 
 

@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -94,6 +95,9 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
     @Volatile private var lastFenced: FencedInvocation? = null
     @Volatile var lastDiagnostics: ExtensionRuntimeCallDiagnostics? = null
         private set
+    /** Compiled modules kept across process starts; see [CompiledModuleStore]. */
+    private val compiledModules = CompiledModuleStore(java.io.File(appContext.codeCacheDir, "arex-compiled"))
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     override suspend fun execute(
         moduleDigest: String,
@@ -145,6 +149,10 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
         AppLog.d("runtime") { "service ready bind=${acquisition.bindMicros} us generation=${acquisition.session.generation}" }
         val activeSession = acquisition.session
         var sendModule = !activeSession.knownDigests.contains(moduleDigest)
+        // A fresh process gets the module and, when one was kept, its compiled form: loading that takes about a
+        // millisecond, compiling took about 600 ms on a desktop and more on a phone. If it does not load, the
+        // process compiles as before.
+        var compiled = if (sendModule) compiledModules.read(moduleDigest) else null
 
         repeat(2) { attemptIndex ->
             when (val attempt = executeAttempt(
@@ -155,11 +163,13 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
                 inputUtf8 = inputUtf8,
                 limits = limits,
                 sendModule = sendModule,
+                compiled = compiled,
                 logicalStartedAt = logicalStartedAt,
                 serviceBindMicros = acquisition.bindMicros,
             )) {
                 is RuntimeAttempt.Success -> {
                     activeSession.knownDigests += moduleDigest
+                    if ((lastDiagnostics?.compileMicros ?: 0) > 0) keepCompiledModule(activeSession, moduleDigest)
                     AppLog.d("runtime") { "execute ok $exportName output=${attempt.output.size}B total=${(System.nanoTime() - logicalStartedAt) / 1_000} us" }
                     return@withLock ExtensionRuntimeResult.Success(attempt.output)
                 }
@@ -169,6 +179,7 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
                         return@withLock ExtensionRuntimeResult.Failure(ExtensionRuntimeErrorCode.TRAP)
                     }
                     sendModule = true
+                    compiled = compiledModules.read(moduleDigest)
                 }
                 is RuntimeAttempt.Failure -> {
                     AppLog.w("runtime") { "execute failed $exportName result=${attempt.result} total=${(System.nanoTime() - logicalStartedAt) / 1_000} us" }
@@ -193,6 +204,7 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
         inputUtf8: ByteArray,
         limits: ExtensionExecutionLimits,
         sendModule: Boolean,
+        compiled: ByteArray?,
         logicalStartedAt: Long,
         serviceBindMicros: Long,
     ): RuntimeAttempt {
@@ -212,6 +224,12 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
                 val moduleInline = sendModule && moduleBytes.size <= INLINE_PAYLOAD_BYTES
                 val inputPipe = if (inputInline) null else ParcelFileDescriptor.createPipe()
                 val modulePipe = if (sendModule && !moduleInline) ParcelFileDescriptor.createPipe() else null
+                val compiledPipe = if (sendModule && compiled != null) ParcelFileDescriptor.createPipe() else null
+                val compiledWriter = compiledPipe?.let { pipe ->
+                    async(Dispatchers.IO) {
+                        ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(compiled) }
+                    }
+                }
 
                 val inputWriter = inputPipe?.let { pipe ->
                     async(Dispatchers.IO) {
@@ -237,6 +255,7 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
                     inputFd = inputPipe?.get(0),
                     moduleInline = moduleBytes.takeIf { moduleInline },
                     moduleFd = modulePipe?.get(0),
+                    compiledFd = compiledPipe?.get(0),
                 )
 
                 val reply = withTimeoutOrNull(limits.deadlineMillis + HOST_DEADLINE_GRACE_MILLIS) {
@@ -258,12 +277,14 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
                         } finally {
                             inputPipe?.get(0)?.close()
                             modulePipe?.get(0)?.close()
+                            compiledPipe?.get(0)?.close()
                         }
                     }
                 }
                 if (reply == null) {
                     try { inputWriter?.await() } catch (_: Exception) {}
                     try { moduleWriter?.await() } catch (_: Exception) {}
+                    try { compiledWriter?.await() } catch (_: Exception) {}
                     return@coroutineScope RuntimeAttempt.Failure(
                         ExtensionRuntimeResult.Failure(ExtensionRuntimeErrorCode.DEADLINE)
                     )
@@ -271,6 +292,8 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
 
                 inputWriter?.await()
                 moduleWriter?.await()
+                // The process may not read a compiled module it does not need; that is not an error.
+                try { compiledWriter?.await() } catch (_: java.io.IOException) {}
 
                 if (!acceptReply(activeSession, token, generation, reply)) {
                     reply.outputFd?.close()
@@ -572,6 +595,45 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
         }
     }
 
+    /** After a compile, fetch the compiled form from the isolated process and keep it, off the caller's path. */
+    private fun keepCompiledModule(activeSession: Session, moduleDigest: String) {
+        background.launch {
+            operationMutex.withLock {
+                if (session?.binder !== activeSession.binder) return@withLock
+                val started = System.nanoTime()
+                val bytes = runCatching { transactExportCompiled(activeSession.binder, moduleDigest) }
+                    .onFailure { AppLog.w("runtime") { "compiled module not exported: ${it.message}" } }
+                    .getOrNull() ?: return@withLock
+                runCatching { compiledModules.write(moduleDigest, bytes) }
+                    .onSuccess {
+                        AppLog.i("runtime") {
+                            "compiled module kept ${bytes.size}B in ${(System.nanoTime() - started) / 1_000_000} ms"
+                        }
+                    }
+                    .onFailure { AppLog.w("runtime") { "compiled module not kept: ${it.message}" } }
+            }
+        }
+    }
+
+    private fun transactExportCompiled(binder: IBinder, moduleDigest: String): ByteArray? {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken(RuntimeProtocol.DESCRIPTOR)
+            data.writeString(moduleDigest)
+            check(binder.transact(RuntimeProtocol.TX_EXPORT_COMPILED, data, reply, 0)) {
+                "isolated runtime rejected export transaction"
+            }
+            reply.readException()
+            if (reply.readInt() != RuntimeProtocol.PAYLOAD_FD) return null
+            val fd = ParcelFileDescriptor.CREATOR.createFromParcel(reply)
+            return ParcelFileDescriptor.AutoCloseInputStream(fd).use { readBounded(it, MAX_COMPILED_BYTES) }
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
     private fun transactBoolean(binder: IBinder, code: Int, token: Long): Boolean {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
@@ -694,6 +756,7 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
         /** Starting an isolated process takes well under a second; a service that is not up by now will not come. */
         const val BIND_TIMEOUT_MILLIS = 15_000L
         const val INLINE_PAYLOAD_BYTES = 48 * 1024
+        const val MAX_COMPILED_BYTES = 64 * 1024 * 1024
         val SHA256 = Regex("[0-9a-f]{64}")
         val ALLOWED_EXPORTS = setOf("plan_requests", "parse_responses", "plan_navigation", "parse_navigation")
 
@@ -765,6 +828,19 @@ class WasmtimeRuntimeService : Service() {
                         android.os.Process.killProcess(android.os.Process.myPid())
                         true
                     }
+                    RuntimeProtocol.TX_EXPORT_COMPILED -> {
+                        val digest = requireNotNull(data.readString()) { "module digest missing" }
+                        require(SHA256.matches(digest)) { "invalid module digest" }
+                        val bytes = executionLock.withLockHeld { WasmtimeNativeBridge.nativeExportArtifact(digest) }
+                        requireNotNull(reply).writeNoException()
+                        if (bytes == null) {
+                            reply.writeInt(RuntimeProtocol.PAYLOAD_NONE)
+                        } else {
+                            reply.writeInt(RuntimeProtocol.PAYLOAD_FD)
+                            writeThroughPipe(bytes).writeToParcel(reply, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
+                        }
+                        true
+                    }
                     else -> super.onTransact(code, data, reply, flags)
                 }
             } catch (error: Throwable) {
@@ -805,6 +881,15 @@ class WasmtimeRuntimeService : Service() {
             require(SHA256.matches(request.moduleDigest)) { "invalid module digest" }
             if (module.isNotEmpty()) {
                 require(sha256(module) == request.moduleDigest) { "module digest mismatch" }
+            }
+            // A kept compiled module comes only with the module itself. If it does not load, the module is compiled.
+            request.compiledFd?.let { descriptor ->
+                val compiled = runCatching {
+                    ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { readBounded(it, MAX_COMPILED_BYTES) }
+                }.getOrNull()
+                if (compiled != null && module.isNotEmpty()) {
+                    runCatching { WasmtimeNativeBridge.nativeImportArtifact(request.moduleDigest, compiled) }
+                }
             }
 
             activeToken.set(request.token)
@@ -865,6 +950,29 @@ class WasmtimeRuntimeService : Service() {
         }
     }
 
+    private inline fun <T> ReentrantLock.withLockHeld(block: () -> T): T {
+        lock()
+        try { return block() } finally { unlock() }
+    }
+
+    private fun writeThroughPipe(bytes: ByteArray): ParcelFileDescriptor {
+        val pipe = ParcelFileDescriptor.createPipe()
+        try {
+            outputWriter.execute {
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(bytes) }
+                } catch (_: Exception) {
+                    runCatching { pipe[1].close() }
+                }
+            }
+        } catch (error: RejectedExecutionException) {
+            pipe[0].close()
+            pipe[1].close()
+            throw error
+        }
+        return pipe[0]
+    }
+
     private fun retainOutputPipe(token: Long, output: ByteArray): ParcelFileDescriptor {
         val pipe = ParcelFileDescriptor.createPipe()
         retainedOutputReaders.put(token, pipe[0])?.close()
@@ -897,6 +1005,7 @@ class WasmtimeRuntimeService : Service() {
         const val INLINE_PAYLOAD_BYTES = 48 * 1024
         const val MAX_MODULE_BYTES = 8 * 1024 * 1024
         const val MAX_INPUT_BYTES = 4 * 1024 * 1024
+        const val MAX_COMPILED_BYTES = 64 * 1024 * 1024
         val SHA256 = Regex("[0-9a-f]{64}")
 
         fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
@@ -939,6 +1048,8 @@ internal object WasmtimeNativeBridge {
     @JvmStatic external fun nativeMetrics(): String
     @JvmStatic external fun nativeRuntimeVersion(): String
     @JvmStatic external fun nativeClearModuleCache()
+    @JvmStatic external fun nativeExportArtifact(moduleDigest: String): ByteArray?
+    @JvmStatic external fun nativeImportArtifact(moduleDigest: String, artifact: ByteArray): Boolean
 }
 
 private data class RuntimeRequest(
@@ -954,6 +1065,8 @@ private data class RuntimeRequest(
     val inputFd: ParcelFileDescriptor?,
     val moduleInline: ByteArray?,
     val moduleFd: ParcelFileDescriptor?,
+    /** The kept compiled form of the module; only ever sent together with the module. */
+    val compiledFd: ParcelFileDescriptor? = null,
 ) {
     fun writeTo(parcel: Parcel) {
         parcel.writeLong(token)
@@ -966,6 +1079,7 @@ private data class RuntimeRequest(
         parcel.writeLong(deadlineMillis)
         writePayload(parcel, inputInline, inputFd, allowMissing = false)
         writePayload(parcel, moduleInline, moduleFd, allowMissing = true)
+        writePayload(parcel, null, compiledFd, allowMissing = true)
     }
 
     companion object {
@@ -980,6 +1094,8 @@ private data class RuntimeRequest(
             val deadlineMillis = parcel.readLong()
             val input = readPayload(parcel, allowMissing = false)
             val module = readPayload(parcel, allowMissing = true)
+            val compiled = readPayload(parcel, allowMissing = true)
+            require(compiled.first == null) { "compiled module must come through a pipe" }
             return RuntimeRequest(
                 token = token,
                 generation = generation,
@@ -993,6 +1109,7 @@ private data class RuntimeRequest(
                 inputFd = input.second,
                 moduleInline = module.first,
                 moduleFd = module.second,
+                compiledFd = compiled.second,
             )
         }
 
@@ -1113,6 +1230,7 @@ private object RuntimeProtocol {
     const val TX_IS_ACTIVE = IBinder.FIRST_CALL_TRANSACTION + 2
     const val TX_RELEASE_OUTPUT = IBinder.FIRST_CALL_TRANSACTION + 3
     const val TX_KILL = IBinder.FIRST_CALL_TRANSACTION + 4
+    const val TX_EXPORT_COMPILED = IBinder.FIRST_CALL_TRANSACTION + 5
 
     const val STATUS_OK = "ok"
     const val STATUS_ERROR = "error"

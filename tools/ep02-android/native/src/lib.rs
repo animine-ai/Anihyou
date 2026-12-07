@@ -31,6 +31,8 @@ const MAX_INPUT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 const MAX_MEMORY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_MODULE_CACHE: usize = 8;
+/// A compiled module of the frozen AREX profile is a few MiB; anything far larger is not ours.
+const MAX_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
 const MAX_DIAGNOSTIC_CALLS: u32 = 32;
 const MAX_DIAGNOSTIC_BYTES: usize = 8 * 1024;
 const EPOCH_TICK_MILLIS: u64 = 5;
@@ -275,7 +277,7 @@ impl Host {
 }
 
 fn module_for(digest: &str, bytes: &[u8]) -> Result<(Module, bool, u128)> {
-    ensure!(digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()), "INVALID_INPUT");
+    ensure!(valid_digest(digest), "INVALID_INPUT");
     let mut cache = modules().lock().map_err(|_| anyhow!("module cache lock poisoned"))?;
     if let Some(module) = cache.get(digest) {
         return Ok((module, true, 0));
@@ -287,6 +289,44 @@ fn module_for(digest: &str, bytes: &[u8]) -> Result<(Module, bool, u128)> {
     let compile_micros = started.elapsed().as_micros();
     cache.insert(digest.to_owned(), module.clone());
     Ok((module, false, compile_micros))
+}
+
+fn valid_digest(digest: &str) -> bool {
+    digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+/// The compiled form of a module this process already compiled, for the host to keep across process starts.
+/// None when the module is not in the in-memory cache.
+fn export_artifact(digest: &str) -> Result<Option<Vec<u8>>> {
+    ensure!(valid_digest(digest), "INVALID_INPUT");
+    let module = modules().lock().map_err(|_| anyhow!("module cache lock poisoned"))?.get(digest);
+    let Some(module) = module else { return Ok(None) };
+    let bytes = module.serialize()?;
+    ensure!(bytes.len() <= MAX_ARTIFACT_BYTES, "ARTIFACT_LIMIT");
+    Ok(Some(bytes))
+}
+
+/// Puts a kept compiled module back into the in-memory cache instead of compiling it again. False when the
+/// artifact does not load (another Wasmtime build or configuration, or damaged bytes): the caller then compiles.
+fn import_artifact(digest: &str, artifact: &[u8]) -> Result<bool> {
+    ensure!(valid_digest(digest), "INVALID_INPUT");
+    ensure!(!artifact.is_empty() && artifact.len() <= MAX_ARTIFACT_BYTES, "INVALID_INPUT");
+    let mut cache = modules().lock().map_err(|_| anyhow!("module cache lock poisoned"))?;
+    if cache.get(digest).is_some() {
+        return Ok(true);
+    }
+    // SAFETY: the bytes are an artifact that Module::serialize produced for this digest in an earlier process of
+    // this app installation. The host keeps them in its code cache (never backed up, cleared on every app update)
+    // and checks their SHA-256 before they cross into this isolated process. Wasmtime itself rejects artifacts of
+    // another Wasmtime version or engine configuration. Forging one needs write access to the app's own private
+    // storage, and the code would still only run here: an isolated process without network or file access.
+    match unsafe { Module::deserialize(engine()?, artifact) } {
+        Ok(module) => {
+            cache.insert(digest.to_owned(), module);
+            Ok(true)
+        }
+        Err(_) => Ok(false),
+    }
 }
 
 fn read_bytes(env: &mut JNIEnv<'_>, array: &JByteArray<'_>, cap: usize) -> Result<Vec<u8>> {
@@ -490,5 +530,98 @@ pub extern "system" fn Java_com_axiel7_anihyou_release_data_extension_WasmtimeNa
 ) {
     if let Ok(mut cache) = modules().lock() {
         cache.clear();
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_axiel7_anihyou_release_data_extension_WasmtimeNativeBridge_nativeExportArtifact(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    digest: JString<'_>,
+) -> jbyteArray {
+    let result = catch_unwind(AssertUnwindSafe(|| -> Result<jbyteArray> {
+        let digest = read_string(&mut env, &digest, 64)?;
+        match export_artifact(&digest)? {
+            Some(bytes) => Ok(env.byte_array_from_slice(&bytes)?.into_raw()),
+            None => Ok(ptr::null_mut()),
+        }
+    }));
+    match result {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => {
+            throw(&mut env, format!("AREX_ARTIFACT:{error:#}"));
+            ptr::null_mut()
+        }
+        Err(_) => {
+            throw(&mut env, "AREX_ARTIFACT:panic".into());
+            ptr::null_mut()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_axiel7_anihyou_release_data_extension_WasmtimeNativeBridge_nativeImportArtifact(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    digest: JString<'_>,
+    artifact: JByteArray<'_>,
+) -> jboolean {
+    let result = catch_unwind(AssertUnwindSafe(|| -> Result<bool> {
+        let digest = read_string(&mut env, &digest, 64)?;
+        let bytes = read_bytes(&mut env, &artifact, MAX_ARTIFACT_BYTES)?;
+        import_artifact(&digest, &bytes)
+    }));
+    match result {
+        Ok(Ok(true)) => 1,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The smallest valid module: magic and version only.
+    const EMPTY_MODULE: &[u8] = b"\0asm\x01\0\0\0";
+    const DIGEST: &str = "a3c9f2c1b7e04d5a8f6e2b9c1d0a7e3f5b8c2d4e6f1a3b5c7d9e0f2a4b6c8d0e";
+
+    #[test]
+    fn a_kept_artifact_loads_back_without_compiling() {
+        let (_, hit, _) = module_for(DIGEST, EMPTY_MODULE).unwrap();
+        assert!(!hit);
+        let artifact = export_artifact(DIGEST).unwrap().expect("compiled module is exported");
+        modules().lock().unwrap().clear();
+        assert!(export_artifact(DIGEST).unwrap().is_none());
+        assert!(import_artifact(DIGEST, &artifact).unwrap());
+        let (_, hit, compile) = module_for(DIGEST, &[]).unwrap();
+        assert!(hit);
+        assert_eq!(compile, 0);
+    }
+
+    /// Timing probe for a real extension module: AREX_PROBE_MODULE=/path/module.wasm cargo test -- --ignored
+    #[test]
+    #[ignore]
+    fn probe_compile_against_artifact_load() {
+        let Ok(path) = std::env::var("AREX_PROBE_MODULE") else { return };
+        let bytes = std::fs::read(path).unwrap();
+        let digest = "c".repeat(64);
+        engine().unwrap();
+        let started = Instant::now();
+        module_for(&digest, &bytes).unwrap();
+        let compile = started.elapsed();
+        let artifact = export_artifact(&digest).unwrap().unwrap();
+        modules().lock().unwrap().clear();
+        let started = Instant::now();
+        assert!(import_artifact(&digest, &artifact).unwrap());
+        let load = started.elapsed();
+        println!("PROBE module={}B artifact={}B compile={:?} load={:?}", bytes.len(), artifact.len(), compile, load);
+    }
+
+    #[test]
+    fn damaged_artifacts_are_refused_and_never_cached() {
+        let other = "b".repeat(64);
+        assert!(!import_artifact(&other, b"not a compiled module").unwrap());
+        assert!(modules().lock().unwrap().get(&other).is_none());
+        assert!(import_artifact("NOT-A-DIGEST", b"x").is_err());
     }
 }
