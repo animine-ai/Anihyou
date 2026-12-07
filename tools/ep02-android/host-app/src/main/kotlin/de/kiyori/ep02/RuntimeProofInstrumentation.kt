@@ -340,7 +340,7 @@ private object RuntimeProof {
         val realGuestCancellation = coroutineScope {
             val call = async(Dispatchers.Default) {
                 runtime.execute(verified.moduleDigest, verified.moduleBytes, "parse_responses",
-                    vector("recent-145-rows-large-dom-release-parse"), aniWorldParseLimits)
+                    vector("recent-90-rows-large-dom-release-parse"), aniWorldParseLimits)
             }
             check(runtime.awaitActiveInvocationForTesting())
             call.cancel()
@@ -355,10 +355,10 @@ private object RuntimeProof {
         val releasePlan = ExtensionWireCodec.decodePlanOutput(
             releasePlanBytes, releasePlanInput.context)
         val expectedReleaseUrls = mapOf(
-            SourceRole.CALENDAR to "https://aniworld.to/animekalender",
+            SourceRole.CALENDAR to "https://aniworld.to/api/calendar?v=1",
             SourceRole.RECENT to "https://aniworld.to/neue-episoden",
-            SourceRole.POSTPONEMENT to "https://aniworld.to/support/frage/anime-verschiebungen",
-            SourceRole.DIRECT to "https://aniworld.to/anime/stream/fixture-series/staffel-1/episode-1",
+            SourceRole.POSTPONEMENT to "https://aniworld.to/faqs/15422",
+            SourceRole.DIRECT to "https://aniworld.to/anime/fixture-series/staffel-1/episode-1",
         )
         check(releasePlan.requests.size == expectedReleaseUrls.size)
         check(releasePlan.requests.map { it.sourceRole }.toSet() == expectedReleaseUrls.keys)
@@ -463,11 +463,11 @@ private object RuntimeProof {
 
         val (overviewContext, overviewUrls) = runNavigationPlan("overview-plan")
         check(overviewContext.targetKind == NavigationTargetKind.OVERVIEW)
-        check(overviewUrls == listOf("https://aniworld.to/anime/stream/fixture-series"))
+        check(overviewUrls == listOf("https://aniworld.to/anime/fixture-series"))
         val overviewTargets = runNavigationParse("overview-parse")
         check(overviewTargets.single().let {
             it.targetKind == NavigationTargetKind.OVERVIEW &&
-                it.url == "https://aniworld.to/anime/stream/fixture-series" && it.providerEpisode == null
+                it.url == "https://aniworld.to/anime/fixture-series" && it.providerEpisode == null
         })
 
         val (episodeContext, episodeUrls) = runNavigationPlan("episode-plan")

@@ -97,13 +97,13 @@ internal class LocalHttpsFixtureServer(context: Context) : Closeable {
                 // The request reached the fixture (and is counted); the connection ends without any answer.
                 if (failureMode == FailureMode.RESET_AFTER_HANDSHAKE) return
                 when (requestPath) {
-                    "/animekalender", "/neue-episoden", "/support/frage/anime-verschiebungen",
-                    "/anime/stream/fixture-series", "/anime/stream/fixture-series/staffel-1/episode-1" -> {
+                    "/api/calendar", "/neue-episoden", "/faqs/15422",
+                    "/anime/fixture-series", "/anime/fixture-series/staffel-1/episode-1" -> {
                         val name = when (requestPath) {
-                            "/animekalender" -> "calendar"
+                            "/api/calendar" -> "calendar"
                             "/neue-episoden" -> "recent"
-                            "/support/frage/anime-verschiebungen" -> "postponement"
-                            "/anime/stream/fixture-series" -> "overview"
+                            "/faqs/15422" -> "postponement"
+                            "/anime/fixture-series" -> "overview"
                             else -> "direct"
                         }
                         val vector = if (name == "overview") "overview-parse" else "$name-release-parse"

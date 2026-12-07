@@ -147,8 +147,8 @@ internal object Ep06SingleSourceWorkerProof {
             val gatedRuntime = DirectParseGateRuntime(runtime)
             val staleWorker = worker(gatedRuntime, staleNetworkDirectory)
             val sourcePaths = listOf(
-                "/animekalender", "/neue-episoden", "/support/frage/anime-verschiebungen",
-                "/anime/stream/fixture-series/staffel-1/episode-1",
+                "/api/calendar", "/neue-episoden", "/faqs/15422",
+                "/anime/fixture-series/staffel-1/episode-1",
             )
             val fixtureCountsBeforeWorker = sourcePaths.associateWith(httpsFixture::pathCount)
             val staleCall = coroutineScope {
@@ -419,8 +419,8 @@ internal object Ep06SingleSourceWorkerProof {
             check(persistedMapping.mappingSource == "MANUAL" && persistedMapping.confidence == "EXACT" &&
                 persistedMapping.externalId == MEDIA_ID.toString() && persistedMapping.validatedAt != null)
 
-            val sourcePaths = listOf("/animekalender", "/neue-episoden", "/support/frage/anime-verschiebungen",
-                "/anime/stream/fixture-series/staffel-1/episode-1")
+            val sourcePaths = listOf("/api/calendar", "/neue-episoden", "/faqs/15422",
+                "/anime/fixture-series/staffel-1/episode-1")
             val countsBefore = sourcePaths.associateWith(fixture::pathCount)
             // A process start check right after the slot: every list role is fresh in the shared ledger, so the
             // real worker answers with a typed skip and nothing reaches the network or the guest.

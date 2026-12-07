@@ -217,9 +217,9 @@ internal object Ep07SharedLedgerProof {
                 .put("packageGeneration", cycle.packageGeneration))
 
             val paths = mapOf(
-                SourceRole.CALENDAR to "/animekalender", SourceRole.RECENT to "/neue-episoden",
-                SourceRole.POSTPONEMENT to "/support/frage/anime-verschiebungen",
-                SourceRole.DIRECT to "/anime/stream/fixture-series/staffel-1/episode-1")
+                SourceRole.CALENDAR to "/api/calendar", SourceRole.RECENT to "/neue-episoden",
+                SourceRole.POSTPONEMENT to "/faqs/15422",
+                SourceRole.DIRECT to "/anime/fixture-series/staffel-1/episode-1")
             fun counts() = paths.mapValues { httpsFixture.pathCount(it.value) }
 
             // Cycle 1: the planned slot asks every role; nothing is in the ledger yet.
