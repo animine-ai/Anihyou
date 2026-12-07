@@ -447,7 +447,7 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
      * Starts the isolated process and connects to it ahead of the first run, so a sync does not pay for the
      * process start. Nothing is executed and no data leaves the app; the connection is the one [execute] uses.
      */
-    suspend fun prewarm(): Boolean {
+    override suspend fun prewarm(): Boolean {
         if (closed.get()) return false
         val startedAt = System.nanoTime()
         return try {

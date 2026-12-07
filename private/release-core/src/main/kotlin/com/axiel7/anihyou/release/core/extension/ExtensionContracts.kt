@@ -169,6 +169,9 @@ interface ExtensionRuntime {
         inputUtf8: ByteArray,
         limits: ExtensionExecutionLimits,
     ): ExtensionRuntimeResult
+
+    /** Gets the runtime ready ahead of the first [execute] without running anything; false when not supported. */
+    suspend fun prewarm(): Boolean = false
 }
 
 /** Host-owned receipt data. It deliberately contains no guest-selected identity or authority. */
