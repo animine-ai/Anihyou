@@ -12,6 +12,8 @@ Stand: 7. Dezember 2026. Nur Plan, noch nichts umgesetzt.
   `cloudflare` und `captcha` und meldet sie als blockiert. Der Extension-Pfad hat das nicht, weil er den Body
   nie bekommt.
 - Es gibt keine Cookies, keine Credentials und keinen geteilten Client. Das ist gewollt und bleibt die Grundlage.
+- Gemessen am 7. Dezember 2026: aniworld.to liegt derzeit hinter ddos-guard (Header `server: ddos-guard`), nicht
+  hinter Cloudflare. Die Erkennung muss also beide Anbieter kennen; Wörter wie `cloudflare` allein reichen nicht.
 
 ## Ziel
 
