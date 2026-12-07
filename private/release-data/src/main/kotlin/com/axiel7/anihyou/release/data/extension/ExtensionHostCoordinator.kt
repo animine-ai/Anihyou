@@ -20,6 +20,7 @@ import com.axiel7.anihyou.release.core.extension.ResponseEnvelope
 import com.axiel7.anihyou.release.core.extension.ResponseReportV1
 import com.axiel7.anihyou.release.core.extension.SourceRole
 import com.axiel7.anihyou.release.core.log.AppLog
+import com.axiel7.anihyou.release.core.source.ExtensionFetchMode
 import java.net.URI
 import java.security.MessageDigest
 import java.time.Clock
@@ -27,6 +28,13 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 enum class ExtensionHostFailureCode {
     BUSY,
@@ -97,6 +105,8 @@ data class ExtensionRunRequest(
     val generationId: String,
     val sourceRoles: Set<SourceRole>,
     val targets: List<ExtensionTargetV1>,
+    /** How many requests may run at once; every planned request is fetched and parsed in both modes. */
+    val fetchMode: ExtensionFetchMode = ExtensionFetchMode.STABLE,
 )
 
 sealed interface ExtensionHostResult {
@@ -106,6 +116,8 @@ sealed interface ExtensionHostResult {
         val reports: List<ResponseReportV1>,
         val responseProvenance: List<ExtensionResponseProvenance> = emptyList(),
         val requestRoles: Map<String, SourceRole> = emptyMap(),
+        /** The source pushed back in this run (429, 503, or a connection that failed or timed out). */
+        val throttled: Boolean = false,
     ) : ExtensionHostResult
 
     data class Failed(val code: ExtensionHostFailureCode) : ExtensionHostResult
@@ -158,82 +170,129 @@ class ExtensionHostCoordinator(
                 observedAt = startedAt.toString(),
                 targets = request.targets,
             )
-            val planBytes = executeRuntime(
-                packageInfo,
-                moduleBytes,
-                "plan_requests",
-                ExtensionWireCodec.encodePlanInput(PlanInputV1(schemaVersion = 1, context = context)),
-            )
-            val plan = ExtensionWireCodec.decodePlanOutput(planBytes, context)
+            // ABI v1 lets one plan name at most four episode pages. More due pages are planned in further calls of
+            // four, each with only the Direct role and its own targets, so the signed extension stays unchanged.
+            val profile = ExtensionNetworkProfile.of(request.fetchMode)
+            val directTargets = if (SourceRole.DIRECT in context.sourceRoles) context.targets else emptyList()
+            val planContexts = if (directTargets.size <= DIRECT_PER_PLAN) listOf(context)
+                else directTargets.chunked(DIRECT_PER_PLAN).mapIndexed { index, chunk ->
+                    if (index == 0) context.copy(targets = chunk)
+                    else context.copy(sourceRoles = listOf(SourceRole.DIRECT), targets = chunk)
+                }
+            val plannedRequests = ArrayList<PlannedRequest>()
+            planContexts.forEachIndexed { batch, planContext ->
+                val planBytes = executeRuntime(
+                    packageInfo,
+                    moduleBytes,
+                    "plan_requests",
+                    ExtensionWireCodec.encodePlanInput(PlanInputV1(schemaVersion = 1, context = planContext)),
+                )
+                ExtensionWireCodec.decodePlanOutput(planBytes, planContext).requests.forEach { guest ->
+                    // The host id is unique across the plan calls; the guest keeps seeing its own id.
+                    val hostId = if (batch == 0) guest.requestId else "b$batch-${guest.requestId}"
+                    require(hostId.length <= 64)
+                    plannedRequests += PlannedRequest(guest.copy(requestId = hostId), guest, planContext)
+                }
+            }
+            require(plannedRequests.map { it.host.requestId }.distinct().size == plannedRequests.size)
 
             val allObservations = ArrayList<ProviderObservationV1>()
             val allReports = ArrayList<ResponseReportV1>()
-            val fetchedResponses = HashMap<PhysicalRequestKey, ResponseEnvelope>()
             val allProvenance = ArrayList<ExtensionResponseProvenance>()
             val networkSession = (networkTransport as? ProductionExtensionHttpTransport)
-                ?.open(packageInfo, request.generationId)
-            try {
-            for (planned in plan.requests) {
-                validateRequestUrl(planned, packageInfo.grantedHosts)
-                val requestKey = PhysicalRequestKey(planned.method, normalizeUrl(planned.url))
-                val physicalRequest = planned.copy(url = requestKey.normalizedUrl)
-                val cachedResponse = fetchedResponses[requestKey]
-                val response = cachedResponse?.copy(
-                    requestId = planned.requestId,
-                    sourceRole = planned.sourceRole,
-                ) ?: (networkSession?.fetch(physicalRequest.requestId, physicalRequest.sourceRole.name,
-                    physicalRequest.url)?.let { fetched ->
-                    ResponseEnvelope(fetched.requestId, physicalRequest.sourceRole, fetched.status,
-                        fetched.httpStatus, fetched.finalUrl, fetched.bodyUtf8, fetched.sourceHash)
-                } ?: networkTransport.execute(packageInfo, physicalRequest)).also { fetched ->
-                    validateResponse(planned, fetched, packageInfo.grantedHosts)
-                    fetchedResponses[requestKey] = fetched
-                }
-                validateResponse(planned, response, packageInfo.grantedHosts)
-                networkSession?.provenance?.lastOrNull {
-                    it.requestId == (cachedResponse?.requestId ?: planned.requestId)
-                }?.let { allProvenance += it.copy(requestId = planned.requestId) }
-                AppLog.d("host") {
-                    "response ${planned.requestId} role=${planned.sourceRole} status=${response.status} http=${response.httpStatus} " +
-                        "chars=${response.bodyUtf8?.length ?: 0} fromCache=${cachedResponse != null} finalHost=${AppLog.host(response.finalUrl)}"
-                }
-                val parseInput = ParseInputV1(schemaVersion = 1, context = context, responses = listOf(response))
-                val parsedBytes = executeRuntime(
-                    packageInfo,
-                    moduleBytes,
-                    "parse_responses",
-                    ExtensionWireCodec.encodeParseInput(parseInput),
-                )
-                val parsed: ParseOutputV1 = ExtensionWireCodec.decodeParseOutput(parsedBytes, parseInput)
-                if (planned.sourceRole == SourceRole.DIRECT) {
-                    val target = context.targets.singleOrNull { it.targetToken == planned.targetToken }
-                        ?: return ExtensionHostResult.Failed(ExtensionHostFailureCode.HOST_VALIDATION_FAILED)
-                    if (parsed.observations.any {
-                            it.providerSeriesKey != target.providerSeriesKey ||
-                                it.sourceSeason != target.sourceSeason ||
-                                it.navigationSeason != target.navigationSeason ||
-                                it.installment != target.installment || it.track != target.track
-                        }) {
-                        return ExtensionHostResult.Failed(ExtensionHostFailureCode.HOST_VALIDATION_FAILED)
+                ?.open(packageInfo, request.generationId, profile)
+            val fetchStarted = System.nanoTime()
+            var parseNanos = 0L
+            var throttled = false
+            val failure: ExtensionHostFailureCode? = try {
+                coroutineScope {
+                    // Every planned request is fetched; identical URLs only once. Up to `parallel` run at once, and each
+                    // answer is parsed in plan order as soon as it is in, while the later ones are still loading.
+                    val gate = Semaphore(profile.parallel)
+                    val fetches = LinkedHashMap<PhysicalRequestKey, Pair<String, Deferred<ResponseEnvelope>>>()
+                    plannedRequests.forEach { planned ->
+                        validateRequestUrl(planned.host, packageInfo.grantedHosts)
+                        val key = PhysicalRequestKey(planned.host.method, normalizeUrl(planned.host.url))
+                        if (key in fetches) return@forEach
+                        val physical = planned.host.copy(url = key.normalizedUrl)
+                        fetches[key] = physical.requestId to async {
+                            gate.withPermit {
+                                networkSession?.fetch(physical.requestId, physical.sourceRole.name, physical.url)?.let { fetched ->
+                                    ResponseEnvelope(fetched.requestId, physical.sourceRole, fetched.status,
+                                        fetched.httpStatus, fetched.finalUrl, fetched.bodyUtf8, fetched.sourceHash)
+                                } ?: networkTransport.execute(packageInfo, physical)
+                            }.also { validateResponse(physical, it, packageInfo.grantedHosts) }
+                        }
                     }
-                }
-                AppLog.i("host") {
-                    "parsed ${planned.requestId}: observations=${parsed.observations.size} reports=" +
-                        parsed.responseReports.joinToString { report ->
-                            report.outcome.name + report.diagnostics.joinToString(prefix = "[", postfix = "]") {
-                                // The message is the extension's own detail (which rows it skipped); the host never reads it.
-                                if (it.message == it.code) it.code.take(48) else it.message.take(256)
+                    for (planned in plannedRequests) {
+                        val key = PhysicalRequestKey(planned.host.method, normalizeUrl(planned.host.url))
+                        val (fetchId, deferred) = fetches.getValue(key)
+                        val fetched = deferred.await()
+                        if (fetched.httpStatus == 429 || fetched.httpStatus == 503 ||
+                            fetched.status == ExtensionResponseStatus.TRANSPORT_FAILURE && fetched.httpStatus == null) throttled = true
+                        val shared = fetchId != planned.host.requestId
+                        // The guest gets the answer under the id it planned, in the context it planned it in.
+                        val response = fetched.copy(requestId = planned.guest.requestId, sourceRole = planned.guest.sourceRole)
+                        validateResponse(planned.guest, response, packageInfo.grantedHosts)
+                        networkSession?.provenance?.let { provenance ->
+                            synchronized(provenance) { provenance.lastOrNull { it.requestId == fetchId } }
+                        }?.let { allProvenance += it.copy(requestId = planned.host.requestId) }
+                        AppLog.d("host") {
+                            "response ${planned.host.requestId} role=${planned.host.sourceRole} status=${response.status} " +
+                                "http=${response.httpStatus} chars=${response.bodyUtf8?.length ?: 0} fromCache=$shared " +
+                                "finalHost=${AppLog.host(response.finalUrl)}"
+                        }
+                        val parseStarted = System.nanoTime()
+                        val parseInput = ParseInputV1(schemaVersion = 1, context = planned.context, responses = listOf(response))
+                        val parsedBytes = executeRuntime(
+                            packageInfo,
+                            moduleBytes,
+                            "parse_responses",
+                            ExtensionWireCodec.encodeParseInput(parseInput),
+                        )
+                        val guestParsed: ParseOutputV1 = ExtensionWireCodec.decodeParseOutput(parsedBytes, parseInput)
+                        parseNanos += System.nanoTime() - parseStarted
+                        if (planned.host.sourceRole == SourceRole.DIRECT) {
+                            val target = planned.context.targets.singleOrNull { it.targetToken == planned.host.targetToken }
+                                ?: return@coroutineScope stopFetches(ExtensionHostFailureCode.HOST_VALIDATION_FAILED)
+                            if (guestParsed.observations.any {
+                                    it.providerSeriesKey != target.providerSeriesKey ||
+                                        it.sourceSeason != target.sourceSeason ||
+                                        it.navigationSeason != target.navigationSeason ||
+                                        it.installment != target.installment || it.track != target.track
+                                }) {
+                                return@coroutineScope stopFetches(ExtensionHostFailureCode.HOST_VALIDATION_FAILED)
                             }
                         }
+                        val parsed = if (planned.host.requestId == planned.guest.requestId) guestParsed else ParseOutputV1(
+                            schemaVersion = guestParsed.schemaVersion,
+                            observations = guestParsed.observations.map { it.copy(requestId = planned.host.requestId) },
+                            responseReports = guestParsed.responseReports.map { it.copy(requestId = planned.host.requestId) },
+                        )
+                        AppLog.i("host") {
+                            "parsed ${planned.host.requestId}: observations=${parsed.observations.size} reports=" +
+                                parsed.responseReports.joinToString { report ->
+                                    report.outcome.name + report.diagnostics.joinToString(prefix = "[", postfix = "]") {
+                                        // The message is the extension's own detail (which rows it skipped); the host never reads it.
+                                        if (it.message == it.code) it.code.take(48) else it.message.take(256)
+                                    }
+                                }
+                        }
+                        allObservations += parsed.observations
+                        allReports += parsed.responseReports
+                        if (allObservations.size > 4096) {
+                            return@coroutineScope stopFetches(ExtensionHostFailureCode.HOST_VALIDATION_FAILED)
+                        }
+                    }
+                    null
                 }
-                allObservations += parsed.observations
-                allReports += parsed.responseReports
-                if (allObservations.size > 4096) {
-                    return ExtensionHostResult.Failed(ExtensionHostFailureCode.HOST_VALIDATION_FAILED)
-                }
-            }
             } finally {
                 networkSession?.close()
+            }
+            if (failure != null) return ExtensionHostResult.Failed(failure)
+            AppLog.i("host") {
+                "run ${profile.name.lowercase(Locale.ROOT)}: plans=${planContexts.size} requests=${plannedRequests.size} " +
+                    "in ${(System.nanoTime() - fetchStarted) / 1_000_000} ms (parse ${parseNanos / 1_000_000} ms)"
             }
 
             if (allObservations.any { !observationPolicy.allows(packageInfo, it) }) {
@@ -259,7 +318,7 @@ class ExtensionHostCoordinator(
                 completedAt = completedAt.toString(),
             )
             return ExtensionHostResult.Completed(receipt, allObservations, allReports, allProvenance,
-                plan.requests.associate { it.requestId to it.sourceRole })
+                plannedRequests.associate { it.host.requestId to it.host.sourceRole }, throttled)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: ExtensionWireException) {
@@ -405,6 +464,8 @@ class ExtensionHostCoordinator(
         const val MAX_PARSE_FUEL_GRANT = 100_000_000L
         const val DEADLINE_MILLIS = 10_000L
         const val MAX_TARGETS = 256
+        /** The Direct requests ABI v1 allows in one plan output. */
+        const val DIRECT_PER_PLAN = 4
         val PLAN_LIMITS = ExtensionExecutionLimits(
             maxInputBytes = 256 * 1024,
             maxOutputBytes = 64 * 1024,
@@ -430,3 +491,12 @@ internal object ExtensionExecutionSlot {
 }
 
 private data class PhysicalRequestKey(val method: ExtensionMethod, val normalizedUrl: String)
+
+/** A failed run does not wait for the fetches still in flight. */
+private fun CoroutineScope.stopFetches(code: ExtensionHostFailureCode): ExtensionHostFailureCode {
+    coroutineContext.cancelChildren()
+    return code
+}
+
+/** One planned request: the id the host fetches and reports it under, and what the guest planned in which context. */
+private class PlannedRequest(val host: RequestSpec, val guest: RequestSpec, val context: ExtensionContextV1)

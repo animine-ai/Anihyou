@@ -45,6 +45,39 @@ class FileExtensionNetworkLedgerTest {
     }
 
     @Test
+    fun speedProfileAllowsMoreInFlightAndMorePagesButKeepsCooldowns() = runBlocking {
+        val ledger = FileExtensionNetworkLedger(temporaryFolder.newFolder("speed-profile"))
+        fun reserveAt(index: Int, role: String, generation: String, profile: ExtensionNetworkProfile) = runBlocking {
+            ledger.reserve("aniworld", DIGEST_A, generation, role, url("$generation-$index"), url("$generation-$index"),
+                NOW, profile)
+        }
+        // Stable: two in flight per generation and host, as before.
+        assertNotNull(reserveAt(0, "DIRECT", "stable", ExtensionNetworkProfile.STABLE))
+        assertNotNull(reserveAt(1, "DIRECT", "stable", ExtensionNetworkProfile.STABLE))
+        assertNull(reserveAt(2, "DIRECT", "stable", ExtensionNetworkProfile.STABLE))
+
+        val speed = FileExtensionNetworkLedger(temporaryFolder.newFolder("speed-profile-2"))
+        val held = (0 until 5).map { index ->
+            requireNotNull(speed.reserve("aniworld", DIGEST_A, "speed", "DIRECT", url("s-$index"), url("s-$index"),
+                NOW, ExtensionNetworkProfile.SPEED))
+        }
+        assertNull(speed.reserve("aniworld", DIGEST_A, "speed", "DIRECT", url("s-5"), url("s-5"), NOW,
+            ExtensionNetworkProfile.SPEED))
+        held.forEach { speed.complete(it, "HTTP_2XX", null, NOW) }
+        // A success floor still holds the same URL back in speed mode.
+        assertNull(speed.reserve("aniworld", DIGEST_A, "speed-2", "DIRECT", url("s-0"), url("s-0"), NOW.plusSeconds(1),
+            ExtensionNetworkProfile.SPEED))
+        // And speed opens up to 24 pages in one generation instead of 4.
+        repeat(19) { index ->
+            val reservation = requireNotNull(speed.reserve("aniworld", DIGEST_A, "speed", "DIRECT", url("t-$index"),
+                url("t-$index"), NOW, ExtensionNetworkProfile.SPEED)) { "page ${index + 6}" }
+            speed.complete(reservation, "HTTP_2XX", null, NOW)
+        }
+        assertNull(speed.reserve("aniworld", DIGEST_A, "speed", "DIRECT", url("t-19"), url("t-19"), NOW,
+            ExtensionNetworkProfile.SPEED))
+    }
+
+    @Test
     fun restartAndFreshLogicalRootsDoNotResetScopedQuota() = runBlocking {
         val directory = temporaryFolder.newFolder("restart-reservation")
         val original = FileExtensionNetworkLedger(directory)

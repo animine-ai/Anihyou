@@ -17,14 +17,31 @@ data class ExtensionSelectionKey(
     }
 }
 
+/**
+ * How a source is asked. Both modes read every planned request and parse every answer in plan order; they differ only
+ * in how many requests are in flight at once and how many episode pages one manual run may check.
+ */
+enum class ExtensionFetchMode {
+    /** Several requests at once on reused connections, all due episode pages in one manual run. */
+    SPEED,
+    /** One request at a time and at most four episode pages per run: the behaviour before speed mode. */
+    STABLE,
+}
+
 data class ExtensionPreferences(
     val enabledTracks: Set<String> = setOf("DE_SUB", "DE_DUB"),
     val preferredTrackOrder: List<String> = listOf("DE_SUB", "DE_DUB"),
     val languageOrder: List<String> = listOf("de"),
     val visibleInProviderField: Boolean = true,
+    val fetchMode: ExtensionFetchMode = ExtensionFetchMode.SPEED,
+    /** Whether a manual refresh also opens the pages of due episodes to confirm them. */
+    val directChecks: Boolean = true,
+    /** Source roles (by name) the user switched off: never asked, and their old data is never judged absent. */
+    val disabledRoles: Set<String> = emptySet(),
 ) {
     init {
         require(enabledTracks.size <= 32 && preferredTrackOrder.size <= 32 && languageOrder.size <= 32)
+        require(disabledRoles.size <= 16 && disabledRoles.all { it.matches(Regex("[A-Z_]{1,32}")) })
         require(preferredTrackOrder.distinct() == preferredTrackOrder && languageOrder.distinct() == languageOrder)
         require((enabledTracks + preferredTrackOrder + languageOrder).all {
             it.length in 1..64 && it.matches(Regex("[A-Za-z0-9_-]+")) && it != "UNKNOWN"

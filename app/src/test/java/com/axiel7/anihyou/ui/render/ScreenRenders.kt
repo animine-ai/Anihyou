@@ -198,6 +198,19 @@ class ScreenRenders {
         Scrolling { ExtensionDataSourcePreferences(extensions, noEvents) }
     }
 
+    @Config(qualifiers = "en-rUS-w411dp-h2400dp-xhdpi")
+    @Test fun dataSourceEnglish() = render("extensions-data-source-en") {
+        Scrolling { ExtensionDataSourcePreferences(extensions, noEvents) }
+    }
+
+    @Config(qualifiers = "de-rDE-w411dp-h2400dp-xhdpi")
+    @Test fun dataSourceFetchSettings() = render("extensions-data-source-fetch") {
+        Scrolling { ExtensionDataSourcePreferences(extensions.copy(productPolicy = extensions.productPolicy.copy(
+            preferences = mapOf(activeKey to ExtensionPreferences.forTracks(setOf("DE_SUB", "DE_DUB")).copy(
+                fetchMode = com.axiel7.anihyou.release.core.source.ExtensionFetchMode.STABLE,
+                disabledRoles = setOf("RECENT", "CALENDAR"))))), noEvents) }
+    }
+
     // ---- Matching
 
     private val matching = MatchingManagementState(

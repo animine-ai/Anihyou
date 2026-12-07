@@ -16,6 +16,8 @@ data class ExtensionAcquisitionTarget(
 class ExtensionTargetSelectionHints(
     /** The track names a target may have; null allows every track. */
     val tracks: Set<String>? = null,
+    /** Exact targets (a page can carry a sub and a dub target) one run may ask: 4 stable, 16 in speed mode. */
+    val exactTargetLimit: Int = 4,
     /** When each canonical key was last asked; a key that is missing was never asked. */
     val lastAsked: suspend (Collection<String>) -> Map<String, java.time.Instant> = { emptyMap() },
 )

@@ -186,4 +186,12 @@
     <string name="notification_calendar_time">Zur Kalenderzeit benachrichtigen</string>
     <string name="notification_calendar_time_summary">Aus: Nur bestätigte Folgen werden gemeldet. An: Hat die Quelle eine Folge einige Minuten nach ihrer Kalenderzeit nicht bestätigt, kommt trotzdem eine Meldung, gekennzeichnet als nicht bestätigt.</string>
     <string name="notification_anilist_airing_summary">Aus: Die eigenen „Folge ist erschienen“-Meldungen von AniList entfallen, solange die Quelle Releases meldet.</string>
+    <string name="extension_fetch_title">Abruf</string>
+    <string name="extension_fetch_speed">Schnellmodus</string>
+    <string name="extension_fetch_speed_summary">Lädt mehrere Seiten gleichzeitig und prüft bis zu 16 Folgenseiten, ohne etwas zu überspringen. Bremst die Quelle, gilt 6 Stunden lang der stabile Modus.</string>
+    <string name="extension_fetch_direct">Folgenseiten prüfen</string>
+    <string name="extension_fetch_direct_summary">Bei manueller Aktualisierung die Seiten fälliger Folgen öffnen, um sie zu bestätigen</string>
+    <string name="extension_fetch_role_calendar">Kalender laden</string>
+    <string name="extension_fetch_role_recent">Neue Folgen laden</string>
+    <string name="extension_fetch_role_postponement">Verschiebungen laden</string>
 </resources>

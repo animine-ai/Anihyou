@@ -54,6 +54,10 @@ class ExtensionShadowSyncOrchestrator(
     private val selection: ExtensionSelectionKey? = null,
     /** Per role name: when the ledger cooldown that denied that role in this run lapses. Empty: nothing was denied. */
     private val deferralProbe: suspend (generationId: String) -> Map<String, Instant> = { emptyMap() },
+    private val fetchMode: com.axiel7.anihyou.release.core.source.ExtensionFetchMode =
+        com.axiel7.anihyou.release.core.source.ExtensionFetchMode.STABLE,
+    /** Called when the source pushed back during a run, so later runs can fall back to the stable mode. */
+    private val onThrottled: suspend () -> Unit = {},
 ) : WorkScopedShadowRefreshCoordinator {
     private val mutex = Mutex()
 
@@ -81,7 +85,9 @@ class ExtensionShadowSyncOrchestrator(
                 generationId = lease.executionGenerationId,
                 sourceRoles = sourceRoles,
                 targets = targets.map { it.target },
+                fetchMode = fetchMode,
             ))
+            if ((result as? ExtensionHostResult.Completed)?.throttled == true) onThrottled()
             AppLog.i("sync") {
                 "host result ${result.javaClass.simpleName}" + ((result as? ExtensionHostResult.Failed)?.let { " code=${it.code}" } ?: "") +
                     " in ${(System.nanoTime() - syncStartedAt) / 1_000_000} ms"

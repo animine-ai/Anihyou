@@ -130,6 +130,65 @@ class OkHttpBoundHttpsHopExecutorTest {
     }
 
     @Test
+    fun speedSessionInflatesGzipAndKeepsTheValidatedConnection() {
+        withTlsServer { fixture ->
+            val text = "kalender ".repeat(20_000)
+            repeat(2) {
+                fixture.server.enqueue(MockResponse.Builder()
+                    .addHeader("Content-Encoding", "gzip")
+                    .body(Buffer().write(gzip(text.toByteArray())))
+                    .build())
+            }
+            val session = fixture.executor.forSession(ExtensionNetworkProfile.SPEED)
+            try {
+                val first = runBlocking { execute(fixture, HOST, executor = session) }
+                val second = runBlocking { execute(fixture, HOST, executor = session) }
+                assertEquals(text, first.body.decodeToString())
+                assertEquals(text, second.body.decodeToString())
+                // The inflated body no longer matches the wire headers, so those are not passed on.
+                assertNull(first.headers["content-encoding"])
+                assertNull(first.headers["content-length"])
+            } finally {
+                session.close()
+            }
+            val firstRequest = requireNotNull(fixture.server.takeRequest(3, TimeUnit.SECONDS))
+            val secondRequest = requireNotNull(fixture.server.takeRequest(3, TimeUnit.SECONDS))
+            assertEquals("gzip", firstRequest.headers["Accept-Encoding"])
+            assertEquals("the second hop reuses the first connection", firstRequest.connectionIndex, secondRequest.connectionIndex)
+        }
+    }
+
+    @Test
+    fun inflatedBodyStaysUnderTheBodyLimit() {
+        withTlsServer { fixture ->
+            fixture.server.enqueue(MockResponse.Builder()
+                .addHeader("Content-Encoding", "gzip")
+                .body(Buffer().write(gzip(ByteArray(MAX_BODY_BYTES + 1))))
+                .build())
+            val session = fixture.executor.forSession(ExtensionNetworkProfile.SPEED)
+            try {
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { execute(fixture, HOST, executor = session) }
+                }
+            } finally {
+                session.close()
+            }
+        }
+    }
+
+    @Test
+    fun stableHopsStillRefuseCompressedBodies() {
+        withTlsServer { fixture ->
+            fixture.server.enqueue(MockResponse.Builder()
+                .addHeader("Content-Encoding", "gzip")
+                .body(Buffer().write(gzip("x".toByteArray())))
+                .build())
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { execute(fixture, HOST) } }
+            assertEquals("identity", fixture.server.takeRequest(3, TimeUnit.SECONDS)?.headers?.get("Accept-Encoding"))
+        }
+    }
+
+    @Test
     fun realExecutorRejectsOversizedResponseHeadersBeforeBodyDelivery() {
         withTlsServer { fixture ->
             val response = MockResponse.Builder().body("body must not be delivered")
@@ -224,11 +283,16 @@ class OkHttpBoundHttpsHopExecutorTest {
         }
     }
 
+    private fun gzip(bytes: ByteArray): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+        java.util.zip.GZIPOutputStream(out).use { it.write(bytes) }
+    }.toByteArray()
+
     private suspend fun execute(
         fixture: Fixture,
         host: String,
         cancellation: NetworkCancellation = NetworkCancellation(),
-    ): BoundHopResponse = fixture.executor.fetch(
+        executor: BoundHttpsHopExecutor = fixture.executor,
+    ): BoundHopResponse = executor.fetch(
         url = "https://$host:${fixture.server.port}/transport-test",
         host = host,
         addresses = listOf(fixture.loopback),

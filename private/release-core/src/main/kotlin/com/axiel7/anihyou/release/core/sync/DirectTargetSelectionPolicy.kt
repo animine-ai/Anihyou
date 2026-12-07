@@ -27,6 +27,8 @@ data class DirectTargetCandidate(
 
 object DirectTargetSelectionPolicy {
     const val MAX_URLS = 4
+    /** Speed mode: the episode pages one manual run may check when the user chose speed over the stable mode. */
+    const val MAX_SPEED_URLS = 16
     /** Shared coordinate key for selection history, independent of website routes and tracks. */
     fun mappedCoordinateKey(providerSeriesKey: String, navigationSeason: Int, episode: Int): String? {
         if (providerSeriesKey.length !in 1..128 || navigationSeason !in 1..9999 || episode !in 1..9999) return null
@@ -41,8 +43,8 @@ object DirectTargetSelectionPolicy {
 
     fun select(candidates: List<DirectTargetCandidate>, now: Instant, limit: Int = MAX_URLS,
         exactTargetLimit: Int = MAX_URLS * 2): List<DirectTargetCandidate> {
-        require(limit in 0..MAX_URLS)
-        require(exactTargetLimit in 0..MAX_URLS * 2)
+        require(limit in 0..MAX_SPEED_URLS)
+        require(exactTargetLimit in 0..MAX_SPEED_URLS * 2)
         require(candidates.flatMap { it.exactTargetKeys }.distinct().size == candidates.sumOf { it.exactTargetKeys.size })
         val eligible = candidates.filter { it.nextEligibleAt?.isAfter(now) != true }
             .groupBy { it.canonicalUrl }.map { (_, group) ->

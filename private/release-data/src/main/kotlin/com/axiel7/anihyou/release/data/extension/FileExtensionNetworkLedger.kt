@@ -18,6 +18,9 @@ import kotlinx.coroutines.withContext
 internal object ExtensionFreshnessKeys {
     /** The last time an automatic (foreground or process start) run was started for a source. */
     const val AUTOMATIC_ATTEMPT = "AUTOMATIC_ATTEMPT"
+    /** The last time the source pushed back during a speed run; speed waits [SPEED_PAUSE] after it. */
+    const val SPEED_THROTTLED = "SPEED_THROTTLED"
+    val SPEED_PAUSE: java.time.Duration = java.time.Duration.ofHours(6)
     fun role(role: com.axiel7.anihyou.release.core.extension.SourceRole) = "ROLE:${role.name}"
     fun target(canonicalKey: String) = "TARGET:$canonicalKey"
     /** When an exact target was last asked, answered or not: the rotation of the few places of one run. */
@@ -48,7 +51,12 @@ internal class FileExtensionNetworkLedger(private val directory: File) : Extensi
     private val lock = File(directory, "extension-network-ledger-v1.lock")
 
     override suspend fun reserve(provider: String, digest: String, generation: String, role: String,
-        rootUrl: String, hopUrl: String, now: Instant): ExtensionNetworkReservation? = transaction { rows ->
+        rootUrl: String, hopUrl: String, now: Instant): ExtensionNetworkReservation? =
+        reserve(provider, digest, generation, role, rootUrl, hopUrl, now, ExtensionNetworkProfile.STABLE)
+
+    override suspend fun reserve(provider: String, digest: String, generation: String, role: String,
+        rootUrl: String, hopUrl: String, now: Instant, profile: ExtensionNetworkProfile): ExtensionNetworkReservation? =
+        transaction { rows ->
         prune(rows, now.epochSecond)
         val scope = hash("$provider\u0000$generation")
         val host = hash("$provider\u0000${URI(hopUrl).host}")
@@ -65,10 +73,12 @@ internal class FileExtensionNetworkLedger(private val directory: File) : Extensi
         // cooldowns written before the soft-freshness split (outcome "0") are ignored: they are history.
         val blocking = rows.filter { it.kind == 'C' && it.outcome != LEGACY_SUCCESS && it.key in setOf(root, hop, host) &&
             (it.scope != scope || it.key == host) && it.at > now.epochSecond }
-        if (attempts.size >= 22 || active >= 2 ||
-            hostAttempts.count { it.outcome == "RESERVED" && it.at + 240 > now.epochSecond } >= 2 ||
+        // Speed raises how many may be in flight and how many episode pages one generation may open; the per-URL
+        // floor, failure backoff, 429 cooldowns and the non-Direct budget stay the same in both profiles.
+        if (attempts.size >= profile.maxAttempts || active >= profile.concurrency ||
+            hostAttempts.count { it.outcome == "RESERVED" && it.at + 240 > now.epochSecond } >= profile.concurrency ||
             (role == "NAVIGATION" && hostAttempts.count { it.role == "NAVIGATION" && it.at > now.epochSecond - 60 } >= 6) ||
-            (role == "DIRECT" && roleCount >= 4) ||
+            (role == "DIRECT" && roleCount >= profile.maxDirect) ||
             (role != "DIRECT" && role != "NAVIGATION" && attempts.count {
                 it.role != "DIRECT" && it.role != "NAVIGATION"
             } >= 18) ||

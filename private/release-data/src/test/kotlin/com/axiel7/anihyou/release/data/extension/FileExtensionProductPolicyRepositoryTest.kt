@@ -1,6 +1,9 @@
 package com.axiel7.anihyou.release.data.extension
 
+import com.axiel7.anihyou.release.core.source.ExtensionFetchMode
 import com.axiel7.anihyou.release.core.source.ExtensionPreferences
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import com.axiel7.anihyou.release.core.source.ExtensionProductPolicy
 import com.axiel7.anihyou.release.core.source.ExtensionSelectionKey
 import java.io.File
@@ -78,6 +81,32 @@ class FileExtensionProductPolicyRepositoryTest {
         assertEquals(KEY_B, restored.policy.value.preferredNavigationProvider)
         restored.selectActiveSource(KEY_A)
         assertEquals(preferences, restored.policy.value.preferencesFor(KEY_A))
+    }
+
+    @Test
+    fun `fetch settings survive restart, older files read as speed, and they never start a new release generation`() = runBlocking {
+        val directory = temporaryFolder.newFolder("fetch-settings")
+        val repository = repository(directory)
+        repository.selectActiveSource(KEY_A)
+        val before = repository.policy.value
+        val stable = ExtensionPreferences(fetchMode = ExtensionFetchMode.STABLE, directChecks = false,
+            disabledRoles = setOf("RECENT"))
+        repository.setPreferences(KEY_A, stable)
+        assertEquals(before.releaseGeneration, repository.policy.value.releaseGeneration)
+        assertEquals(stable, repository(directory).policy.value.preferencesFor(KEY_A))
+
+        // A file written before these settings existed has none of the three keys.
+        val file = File(directory, "product-policy.json")
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(file.readText()).jsonObject
+        val legacy = kotlinx.serialization.json.JsonObject(json + ("preferences" to kotlinx.serialization.json.JsonArray(
+            json.getValue("preferences").jsonArray.map { entry ->
+                kotlinx.serialization.json.JsonObject(entry.jsonObject - setOf("fetchMode", "directChecks", "disabledRoles"))
+            })))
+        file.writeText(legacy.toString())
+        val migrated = repository(directory).policy.value.preferencesFor(KEY_A)
+        assertEquals(ExtensionFetchMode.SPEED, migrated.fetchMode)
+        assertTrue(migrated.directChecks)
+        assertTrue(migrated.disabledRoles.isEmpty())
     }
 
     @Test

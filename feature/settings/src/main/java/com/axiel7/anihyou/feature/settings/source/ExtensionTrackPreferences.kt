@@ -61,6 +61,7 @@ import com.axiel7.anihyou.core.ui.composables.singleShape
 import com.axiel7.anihyou.feature.settings.R
 import com.axiel7.anihyou.release.core.source.AddExtensionSourceResult
 import com.axiel7.anihyou.release.core.source.UnverifiedSourcePreview
+import com.axiel7.anihyou.release.core.source.ExtensionFetchMode
 import com.axiel7.anihyou.release.core.source.ExtensionPreferences
 import com.axiel7.anihyou.release.core.source.ExtensionSelectionKey
 import com.axiel7.anihyou.release.core.source.ExtensionSource
@@ -174,6 +175,8 @@ internal fun ExtensionTrackPreferences(
         }
     }
 
+    ExtensionFetchPreferences(key, extension, preferences, enabled, event)
+
     if (canShowInProviderField) {
         TrackSwitch(
             label = stringResource(R.string.extension_sources_visible_in_provider_field),
@@ -182,6 +185,65 @@ internal fun ExtensionTrackPreferences(
             testTag = "extension-preference-provider-visible-${key.testTagPart()}",
         ) { checked ->
             event.setPreferences(key, preferences.copy(visibleInProviderField = checked))
+        }
+    }
+}
+
+/**
+ * How this extension is asked: speed or stable, whether a manual refresh opens due episode pages, and which of its
+ * sources are asked at all. None of these drops an answer that was asked for; they only decide what is asked and how fast.
+ */
+@Composable
+private fun ExtensionFetchPreferences(
+    key: ExtensionSelectionKey,
+    extension: SourceExtension,
+    preferences: ExtensionPreferences,
+    enabled: Boolean,
+    event: ExtensionSourcesEvent,
+) {
+    val listRoles = listOf("CALENDAR", "RECENT", "POSTPONEMENT").filter { it in extension.capabilities }
+    val hasDirect = "DIRECT" in extension.capabilities
+    if (listRoles.isEmpty() && !hasDirect) return
+    val tag = key.testTagPart()
+    PreferencesTitle(stringResource(R.string.extension_fetch_title))
+    val rows = 1 + (if (hasDirect) 1 else 0) + listRoles.size
+    var row = 0
+    TrackSwitch(
+        label = stringResource(R.string.extension_fetch_speed),
+        summary = stringResource(R.string.extension_fetch_speed_summary),
+        checked = preferences.fetchMode == ExtensionFetchMode.SPEED,
+        enabled = enabled,
+        testTag = "extension-preference-speed-$tag",
+        shape = preferenceShape(row++, rows),
+    ) { checked ->
+        event.setPreferences(key, preferences.copy(
+            fetchMode = if (checked) ExtensionFetchMode.SPEED else ExtensionFetchMode.STABLE))
+    }
+    if (hasDirect) TrackSwitch(
+        label = stringResource(R.string.extension_fetch_direct),
+        summary = stringResource(R.string.extension_fetch_direct_summary),
+        checked = preferences.directChecks,
+        enabled = enabled,
+        testTag = "extension-preference-direct-$tag",
+        shape = preferenceShape(row++, rows),
+    ) { checked -> event.setPreferences(key, preferences.copy(directChecks = checked)) }
+    val activeLists = listRoles.filter { it !in preferences.disabledRoles }
+    listRoles.forEach { role ->
+        val on = role !in preferences.disabledRoles
+        TrackSwitch(
+            label = stringResource(when (role) {
+                "CALENDAR" -> R.string.extension_fetch_role_calendar
+                "RECENT" -> R.string.extension_fetch_role_recent
+                else -> R.string.extension_fetch_role_postponement
+            }),
+            checked = on,
+            // The last source that is still asked cannot be switched off here; switching the extension off does that.
+            enabled = enabled && !(on && activeLists.size == 1),
+            testTag = "extension-preference-role-${role.lowercase(java.util.Locale.ROOT)}-$tag",
+            shape = preferenceShape(row++, rows),
+        ) { checked ->
+            event.setPreferences(key, preferences.copy(
+                disabledRoles = if (checked) preferences.disabledRoles - role else preferences.disabledRoles + role))
         }
     }
 }
@@ -248,6 +310,7 @@ internal fun TrackSwitch(
     enabled: Boolean,
     testTag: String,
     shape: RoundedCornerShape = singleShape,
+    summary: String? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -256,7 +319,11 @@ internal fun TrackSwitch(
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

@@ -126,6 +126,9 @@ class FileExtensionProductPolicyRepository(
             put("preferredTrackOrder", JsonArray(p.preferredTrackOrder.map(::JsonPrimitive)))
             put("languageOrder", JsonArray(p.languageOrder.map(::JsonPrimitive)))
             put("visibleInProviderField", p.visibleInProviderField)
+            put("fetchMode", p.fetchMode.name)
+            put("directChecks", p.directChecks)
+            put("disabledRoles", JsonArray(p.disabledRoles.sorted().map(::JsonPrimitive)))
         } }))
     }
 
@@ -144,10 +147,15 @@ class FileExtensionProductPolicyRepository(
         require(entries.size <= 256)
         val preferences = entries.map { entry ->
             val e = entry.jsonObject
-            require(e.keys == setOf("key", "enabledTracks", "preferredTrackOrder", "languageOrder", "visibleInProviderField"))
+            // Files written before the fetch settings existed lack them; they read as the defaults.
+            require(e.keys == PREFERENCE_KEYS || e.keys == PREFERENCE_KEYS + FETCH_PREFERENCE_KEYS)
             fun strings(name: String) = e.getValue(name).jsonArray.map { it.jsonPrimitive.content }
+            val defaults = ExtensionPreferences()
             requireNotNull(parseKey(e.getValue("key"))) to ExtensionPreferences(strings("enabledTracks").toSet(),
-                strings("preferredTrackOrder"), strings("languageOrder"), e.getValue("visibleInProviderField").jsonPrimitive.boolean)
+                strings("preferredTrackOrder"), strings("languageOrder"), e.getValue("visibleInProviderField").jsonPrimitive.boolean,
+                fetchMode = e["fetchMode"]?.jsonPrimitive?.content?.let(ExtensionFetchMode::valueOf) ?: defaults.fetchMode,
+                directChecks = e["directChecks"]?.jsonPrimitive?.boolean ?: defaults.directChecks,
+                disabledRoles = if (e.containsKey("disabledRoles")) strings("disabledRoles").toSet() else defaults.disabledRoles)
         }
         require(preferences.map { it.first }.distinct().size == preferences.size)
         val order = json["navigationProviderOrder"]?.jsonArray?.map { requireNotNull(parseKey(it)) }.orEmpty()
@@ -173,3 +181,6 @@ interface InstalledExtensionAccess {
         if (current.packageDigest == digest && current.packageGeneration == generation) block() else null
     }
 }
+
+private val PREFERENCE_KEYS = setOf("key", "enabledTracks", "preferredTrackOrder", "languageOrder", "visibleInProviderField")
+private val FETCH_PREFERENCE_KEYS = setOf("fetchMode", "directChecks", "disabledRoles")

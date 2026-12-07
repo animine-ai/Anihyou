@@ -7,6 +7,7 @@ import com.axiel7.anihyou.release.core.model.ReleasePhase
 import com.axiel7.anihyou.release.core.model.CycleResult
 import com.axiel7.anihyou.release.core.state.AniWorldReleaseAuthorityReducer
 import com.axiel7.anihyou.release.core.source.*
+import com.axiel7.anihyou.release.core.sync.DirectTargetSelectionPolicy
 import com.axiel7.anihyou.release.core.sync.ExtensionRefreshPlan
 import com.axiel7.anihyou.release.core.sync.ExtensionRefreshPlanner
 import com.axiel7.anihyou.release.core.sync.ExtensionSuccessLookup
@@ -82,30 +83,44 @@ class SingleSourceShadowRefreshCoordinator(
                 }
             }
         }
-        val effectiveTracks = snapshot.preferencesFor(selected).enabledTracks.intersect(
+        val preferences = snapshot.preferencesFor(selected)
+        // Roles the user switched off are never asked; their old data stays and is not judged absent.
+        val allowedRoles = pinned.grantedRoles.filterTo(mutableSetOf()) { role ->
+            role.name !in preferences.disabledRoles && (role != SourceRole.DIRECT || preferences.directChecks)
+        }
+        if (allowedRoles.isEmpty()) return ShadowRefreshOutcome.Skipped("all-source-roles-disabled")
+        val effectiveTracks = preferences.enabledTracks.intersect(
             ObservationTrack.entries.filter { it != ObservationTrack.UNKNOWN }.map { it.name }.toSet())
         // Historical mapping adapters are explicitly bound to their provider, never reused for another source.
         val sourceKey = ExtensionFreshnessKeys.source(selected)
         val provider = pinned.providerId.value
         // The tracks are applied while the few places of a run are chosen, not afterwards, and the places rotate by
         // when each target was last asked.
-        val hints = ExtensionTargetSelectionHints(tracks = effectiveTracks) { keys ->
-            val asked = freshness.lastSuccesses(sourceKey, provider, keys.map(ExtensionFreshnessKeys::targetAsked))
-            keys.mapNotNull { key -> asked[ExtensionFreshnessKeys.targetAsked(key)]?.let { key to it } }.toMap()
-        }
+        // Speed is what the user chose, unless the source pushed back during a speed run in the last hours: then the
+        // stable mode runs until that pause is over.
+        val throttledAt = if (preferences.fetchMode == ExtensionFetchMode.SPEED) freshness.lastSuccesses(sourceKey, provider,
+            listOf(ExtensionFreshnessKeys.SPEED_THROTTLED))[ExtensionFreshnessKeys.SPEED_THROTTLED] else null
+        val fetchMode = if (throttledAt != null && throttledAt.plus(ExtensionFreshnessKeys.SPEED_PAUSE).isAfter(clock.instant()))
+            ExtensionFetchMode.STABLE else preferences.fetchMode
+        val hints = ExtensionTargetSelectionHints(tracks = effectiveTracks,
+            lastAsked = { keys ->
+                val asked = freshness.lastSuccesses(sourceKey, provider, keys.map(ExtensionFreshnessKeys::targetAsked))
+                keys.mapNotNull { key -> asked[ExtensionFreshnessKeys.targetAsked(key)]?.let { key to it } }.toMap()
+            },
+            exactTargetLimit = if (fetchMode == ExtensionFetchMode.SPEED) DirectTargetSelectionPolicy.MAX_SPEED_URLS else 4)
         val targets = ExtensionTargetSource {
             if (selected.providerId == "aniworld") targetSource.targets(hints).filter { it.target.track.name in effectiveTracks }
             else emptyList()
         }
         // Trigger scope and soft freshness, decided before any request: only the due roles are asked, and
         // roles that were not asked are neither refreshed nor judged absent.
-        var runRoles: Set<SourceRole> = pinned.grantedRoles
+        var runRoles: Set<SourceRole> = allowedRoles
         var runTargets: ExtensionTargetSource = targets
         var dueDirect: Set<String> = emptySet()
         var markAutomaticAttempt = false
         if (trigger != null) {
             val now = clock.instant()
-            val candidates = if (SourceRole.DIRECT in pinned.grantedRoles && !trigger.automatic) targets.targets() else emptyList()
+            val candidates = if (SourceRole.DIRECT in allowedRoles && !trigger.automatic) targets.targets() else emptyList()
             val directKeys = candidates.map { it.canonicalKey }.toSet()
             val wanted = SourceRole.entries.filter { it != SourceRole.DIRECT }.map(ExtensionFreshnessKeys::role) +
                 directKeys.map(ExtensionFreshnessKeys::target) + ExtensionFreshnessKeys.AUTOMATIC_ATTEMPT
@@ -116,7 +131,7 @@ class SingleSourceShadowRefreshCoordinator(
             val old = navigationStore.state.value
             val receiptBound = old.source == selected && old.releaseGeneration == snapshot.releaseGeneration
             when (val decision = ExtensionRefreshPlanner.plan(
-                trigger = trigger, granted = pinned.grantedRoles, directTargets = directKeys,
+                trigger = trigger, granted = allowedRoles, directTargets = directKeys,
                 hasCommittedData = receiptBound && reconciliation.hasCommittedCycles(selected),
                 lastAutomaticAttempt = seen[ExtensionFreshnessKeys.AUTOMATIC_ATTEMPT],
                 lastSuccess = ExtensionSuccessLookup { seen[ExtensionFreshnessKeys.of(it)] },
@@ -167,6 +182,13 @@ class SingleSourceShadowRefreshCoordinator(
             requireCompleteRefresh = requireCompleteRefresh,
             selection = selected,
             deferralProbe = { generation -> freshness.deniedUntil(provider, generation) },
+            fetchMode = fetchMode,
+            onThrottled = {
+                if (fetchMode == ExtensionFetchMode.SPEED) {
+                    com.axiel7.anihyou.release.core.log.AppLog.w("sync") { "source pushed back: stable mode for ${ExtensionFreshnessKeys.SPEED_PAUSE.toHours()} h" }
+                    freshness.markFresh(sourceKey, provider, listOf(ExtensionFreshnessKeys.SPEED_THROTTLED), clock.instant())
+                }
+            },
             commitGuard = { commit -> policy.withCurrentSelection(snapshot) {
                 installed.withCurrentGeneration(selected, pinned.packageDigest, pinned.packageGeneration, commit) ?: false
             } ?: false },

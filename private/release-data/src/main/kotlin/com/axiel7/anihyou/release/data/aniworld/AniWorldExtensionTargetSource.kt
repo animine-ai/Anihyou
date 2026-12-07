@@ -38,8 +38,12 @@ class AniWorldExtensionTargetSource(
             // The later of what the store and the host know.
             candidate.copy(lastAttemptAt = listOfNotNull(candidate.lastAttemptAt, hinted).maxOrNull())
         }
-        // ABI v1 permits four logical Direct requests, including separate SUB/DUB tokens.
-        return DirectTargetSelectionPolicy.select(rotated, now, exactTargetLimit = 4)
+        // ABI v1 permits four logical Direct requests per plan, including separate SUB/DUB tokens. Speed mode asks
+        // more of them in one run; the host then plans them in calls of four.
+        val exactLimit = hints.exactTargetLimit.coerceIn(0, DirectTargetSelectionPolicy.MAX_SPEED_URLS)
+        return DirectTargetSelectionPolicy.select(rotated, now, limit = exactLimit.coerceAtMost(
+            if (exactLimit <= 4) DirectTargetSelectionPolicy.MAX_URLS else DirectTargetSelectionPolicy.MAX_SPEED_URLS),
+            exactTargetLimit = exactLimit)
             .flatMap { candidate -> candidate.exactTargetKeys.mapNotNull { target(candidate, it) } }
             .distinctBy { it.target.targetToken }
     }

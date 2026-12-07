@@ -186,4 +186,12 @@
     <string name="notification_calendar_time">Notify at the calendar time</string>
     <string name="notification_calendar_time_summary">Off: only confirmed episodes are announced. On: if the source has not confirmed an episode a few minutes after its calendar time, you still get a message, marked as not confirmed.</string>
     <string name="notification_anilist_airing_summary">Off: AniList\'s own \"episode aired\" messages are left out while the source announces releases.</string>
+    <string name="extension_fetch_title">Fetching</string>
+    <string name="extension_fetch_speed">Speed mode</string>
+    <string name="extension_fetch_speed_summary">Loads several pages at once and checks up to 16 episode pages per refresh. Nothing is skipped. If the source pushes back, the stable mode applies for 6 hours.</string>
+    <string name="extension_fetch_direct">Check episode pages</string>
+    <string name="extension_fetch_direct_summary">On a manual refresh, open the pages of due episodes to confirm them</string>
+    <string name="extension_fetch_role_calendar">Load the calendar</string>
+    <string name="extension_fetch_role_recent">Load new episodes</string>
+    <string name="extension_fetch_role_postponement">Load schedule changes</string>
 </resources>
