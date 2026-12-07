@@ -105,7 +105,11 @@ class ExtensionShadowSyncOrchestrator(
                 }
                 is ExtensionHostResult.Completed -> {
                     check(result.receipt.generationId == lease.executionGenerationId)
-                    val evidence = authority.project(result).filter { it.languageTrack?.name in enabledTracks }
+                    // Only episode pages that were answered and read may carry evidence; the rest of the run is unchanged.
+                    val unanswered = unansweredDirectRequests(result)
+                    val evidence = authority.project(if (unanswered.isEmpty()) result else result.copy(
+                        observations = result.observations.filterNot { it.requestId in unanswered },
+                    )).filter { it.languageTrack?.name in enabledTracks }
                     AppLog.i("sync") {
                         "evidence projected=${evidence.size} tracks=${enabledTracks} roles ok=${succeededRoles(result).map { it.name }}"
                     }
@@ -281,16 +285,7 @@ class ExtensionShadowSyncOrchestrator(
         }
 
     /** A role whose every request got a real 2xx answer and whose parse report is SUCCESS or PARTIAL (not FAILURE). */
-    private fun usableRoles(result: ExtensionHostResult.Completed): Set<SourceRole> =
-        result.requestRoles.values.toSet().filterTo(mutableSetOf()) { role ->
-            val requestIds = result.requestRoles.filterValues { it == role }.keys
-            requestIds.isNotEmpty() && requestIds.all { requestId ->
-                result.responseProvenance.any { it.requestId == requestId && it.httpStatus in 200..299 } &&
-                    result.reports.singleOrNull { it.requestId == requestId }?.outcome.let {
-                        it == ExtensionReportOutcome.SUCCESS || it == ExtensionReportOutcome.PARTIAL
-                    }
-            }
-        }
+    private fun usableRoles(result: ExtensionHostResult.Completed): Set<SourceRole> = usableRolesOf(result)
 
     private fun sourceHealth(result: ExtensionHostResult.Completed, completedAt: Instant): List<SourceHealth> =
         ROLE_TYPES.mapNotNull { (role, sourceType) ->
@@ -373,3 +368,26 @@ class ExtensionShadowSyncOrchestrator(
         private val RETRYABLE = setOf(ExtensionHostFailureCode.BUSY, ExtensionHostFailureCode.RUNTIME_FAILURE)
     }
 }
+
+/**
+ * Roles whose answers may be committed. A list page is one request, so its role needs every request answered. Each
+ * episode page is its own request about its own episode: the pages that were answered count, and a page that was not
+ * stays due (its target is not made fresh) and is committed as incomplete, never as "not there". Before, one missing
+ * page threw away every answered page of the run and failed the whole refresh.
+ */
+internal fun usableRolesOf(result: ExtensionHostResult.Completed): Set<SourceRole> =
+    result.requestRoles.values.toSet().filterTo(mutableSetOf()) { role ->
+        val requestIds = result.requestRoles.filterValues { it == role }.keys
+        requestIds.isNotEmpty() && if (role == SourceRole.DIRECT) requestIds.any { result.answered(it) }
+            else requestIds.all { result.answered(it) }
+    }
+
+/** Episode-page requests without a 2xx answer and a readable report; their observations never count. */
+internal fun unansweredDirectRequests(result: ExtensionHostResult.Completed): Set<String> =
+    result.requestRoles.filter { (id, role) -> role == SourceRole.DIRECT && !result.answered(id) }.keys
+
+private fun ExtensionHostResult.Completed.answered(requestId: String): Boolean =
+    responseProvenance.any { it.requestId == requestId && it.httpStatus in 200..299 } &&
+        reports.singleOrNull { it.requestId == requestId }?.outcome.let {
+            it == ExtensionReportOutcome.SUCCESS || it == ExtensionReportOutcome.PARTIAL
+        }
