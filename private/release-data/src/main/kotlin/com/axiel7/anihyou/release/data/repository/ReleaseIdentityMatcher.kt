@@ -104,9 +104,11 @@ class ReleaseIdentityMatcher(
             (local[item.source.stableKey]?.candidates.orEmpty() + pooledCandidates)
                 .distinctBy { it.mediaId }
         }
-        val needingTargeted = work.filter { item ->
-            matcher.match(item.request, candidatesFor(item)) !is MatchDecision.Matched
-        }
+        // The matcher is a pure function of request and candidate list, so the first decision is kept and
+        // only recomputed when a targeted search actually adds a candidate the item did not already have.
+        val baseCandidates = work.map(candidatesFor)
+        val firstDecisions = work.mapIndexed { index, item -> matcher.match(item.request, baseCandidates[index]) }
+        val needingTargeted = work.filterIndexed { index, _ -> firstDecisions[index] !is MatchDecision.Matched }
         val queries = needingTargeted.associate { item ->
             item.source.stableKey to targetedQuery(item.request)
         }
@@ -153,13 +155,14 @@ class ReleaseIdentityMatcher(
             )
         }
 
-        val mappings = work.associate { item ->
+        val mappings = work.withIndex().associate { (index, item) ->
             val key = item.snapshot.stream.stableKey
-            val candidates = (
-                candidatesFor(item) +
-                    targeted[item.source.stableKey]?.candidates.orEmpty()
-                ).distinctBy { it.mediaId }
-            key to mappingFor(matcher.match(item.request, candidates))
+            val base = baseCandidates[index]
+            val extra = targeted[item.source.stableKey]?.candidates.orEmpty()
+            val known = base.mapTo(HashSet()) { it.mediaId }
+            val decision = if (extra.all { it.mediaId in known }) firstDecisions[index]
+                else matcher.match(item.request, (base + extra).distinctBy { it.mediaId })
+            key to mappingFor(decision)
         }
         return IdentityResolutionResult(
             mappings = mappings,
