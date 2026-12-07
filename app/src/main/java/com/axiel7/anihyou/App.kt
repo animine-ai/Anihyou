@@ -116,6 +116,10 @@ class App : Application(), SingletonImageLoader.Factory {
                     }
                     if (active) {
                         koinApplication.koin.get<ExtensionReleaseRefreshScheduler>().scheduleForeground()
+                        // The run that was just asked needs the isolated runtime; starting it now overlaps the
+                        // process start with WorkManager's own scheduling delay.
+                        (koinApplication.koin.get<com.axiel7.anihyou.release.core.extension.ExtensionRuntime>()
+                            as? com.axiel7.anihyou.release.data.extension.AndroidIsolatedExtensionRuntime)?.prewarm()
                     }
                     // Opening the app also asks the sources, so a new extension version does not wait for the periodic check.
                     if (koinApplication.koin.get<ExtensionSourceRepository>().sources.value.any { it.enabled }) {

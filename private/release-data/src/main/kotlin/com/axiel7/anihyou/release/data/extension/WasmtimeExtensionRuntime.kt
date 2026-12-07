@@ -443,6 +443,25 @@ class AndroidIsolatedExtensionRuntime(context: Context) : ExtensionRuntime, Auto
 
     fun clearInProcessCacheForTesting() = WasmtimeNativeBridge.nativeClearModuleCache()
 
+    /**
+     * Starts the isolated process and connects to it ahead of the first run, so a sync does not pay for the
+     * process start. Nothing is executed and no data leaves the app; the connection is the one [execute] uses.
+     */
+    suspend fun prewarm(): Boolean {
+        if (closed.get()) return false
+        val startedAt = System.nanoTime()
+        return try {
+            val acquisition = withContext(Dispatchers.IO) { acquireSession() }
+            AppLog.i("runtime") { "prewarm ready bind=${acquisition.bindMicros} us total=${(System.nanoTime() - startedAt) / 1_000} us" }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            AppLog.w("runtime") { "prewarm failed: ${error.message ?: error.javaClass.simpleName}" }
+            false
+        }
+    }
+
     private suspend fun acquireSession(): SessionAcquisition = sessionMutex.withLock {
         session?.takeIf { it.binder.isBinderAlive }?.let {
             return@withLock SessionAcquisition(it, bindMicros = 0)
@@ -851,6 +870,17 @@ class WasmtimeRuntimeService : Service() {
                     false
                 }
             }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Loading the native library takes a noticeable moment on a phone; doing it while the host is still
+        // connecting means the first request finds it ready. Class initialisation is thread safe, so a request
+        // that arrives earlier simply waits for it, and a failure surfaces there exactly as before.
+        Thread({ runCatching { WasmtimeNativeBridge.nativeRuntimeVersion() } }, "arex-preload").apply {
+            isDaemon = true
+            start()
         }
     }
 
