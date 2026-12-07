@@ -246,6 +246,79 @@ class FileExtensionSourceRepositoryTest {
     }
 
     @Test
+    fun `retry after a failed install check really checks the held back package again`() = runBlocking {
+        val rig = SourceRig()
+        val repository = rig.repository(temporaryFolder.newFolder("smoke-retry"))
+        val id = repository.addSource()
+        repository.refresh(id)
+        repository.activate(id, EXTENSION_ID)
+        rig.transport.indexBytes = resource("index-v2.json")
+        repository.refresh(id)
+        rig.failedSmokeSequences += 2L
+        repository.activate(id, EXTENSION_ID)
+        assertTrue(NEW_DIGEST in rig.stores.last().snapshot().quarantinedDigests)
+
+        val held = repository.source(id).extensions.single()
+        assertTrue("the failed package can be tried again", held.retryAvailable)
+        assertFalse(held.activationAllowed)
+        // A plain activation keeps respecting the quarantine: nothing is downloaded or smoke-tested again.
+        val smokeBefore = rig.smokeCalls.get()
+        repository.activate(id, EXTENSION_ID)
+        assertEquals(smokeBefore, rig.smokeCalls.get())
+
+        rig.failedSmokeSequences.clear()
+        repository.retry(id, EXTENSION_ID)
+
+        assertEquals(smokeBefore + 1, rig.smokeCalls.get())
+        val snapshot = rig.stores.last().snapshot()
+        assertTrue(snapshot.quarantinedDigests.isEmpty())
+        assertEquals(NEW_DIGEST, snapshot.generations.getValue(EXTENSION_ID).active?.digest)
+        val updated = repository.source(id).extensions.single()
+        assertEquals(NEW_DIGEST, updated.installedDigest)
+        assertFalse(updated.retryAvailable)
+    }
+
+    @Test
+    fun `retry of a package that fails again holds it back again`() = runBlocking {
+        val rig = SourceRig()
+        val repository = rig.repository(temporaryFolder.newFolder("smoke-retry-again"))
+        val id = repository.addSource()
+        repository.refresh(id)
+        repository.activate(id, EXTENSION_ID)
+        rig.transport.indexBytes = resource("index-v2.json")
+        repository.refresh(id)
+        rig.failedSmokeSequences += 2L
+        repository.activate(id, EXTENSION_ID)
+
+        repository.retry(id, EXTENSION_ID)
+
+        val snapshot = rig.stores.last().snapshot()
+        assertTrue(NEW_DIGEST in snapshot.quarantinedDigests)
+        assertEquals(OLD_DIGEST, snapshot.generations.getValue(EXTENSION_ID).active?.digest)
+        val visible = repository.source(id).extensions.single()
+        assertEquals(ExtensionUpdateFailure.SMOKE, visible.lastUpdateFailure)
+        assertTrue(visible.retryAvailable)
+    }
+
+    @Test
+    fun `failed install check of a new install leaves the install button usable after it is released`() = runBlocking {
+        val rig = SourceRig()
+        val repository = rig.repository(temporaryFolder.newFolder("smoke-first-install"))
+        val id = repository.addSource()
+        repository.refresh(id)
+        rig.failedSmokeSequences += 1L
+        repository.activate(id, EXTENSION_ID)
+        val held = repository.source(id).extensions.single()
+        assertEquals(null, held.installedDigest)
+        assertTrue(held.retryAvailable)
+
+        rig.failedSmokeSequences.clear()
+        repository.retry(id, EXTENSION_ID)
+
+        assertEquals(OLD_DIGEST, repository.source(id).extensions.single().installedDigest)
+    }
+
+    @Test
     fun `corrupt update download is rejected before activation and preserves published LKG`() = runBlocking {
         val rig = SourceRig()
         val repository = rig.repository(temporaryFolder.newFolder("corrupt-update-download"))

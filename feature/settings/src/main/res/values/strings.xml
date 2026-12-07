@@ -26,6 +26,8 @@
     <string name="extension_sources_revoked">Revoked</string>
     <string name="extension_sources_not_revoked">Not revoked</string>
     <string name="extension_sources_activation_unavailable">Activation is unavailable</string>
+    <string name="extension_retry_held_back">Version %1$s is held back.</string>
+    <string name="extension_retry">Try again</string>
     <string name="extension_sources_activate">Activate</string>
     <string name="extension_sources_product_policy_title">Source and provider preferences</string>
     <string name="extension_sources_single_active_explanation">Only one extension supplies release data at a time.</string>

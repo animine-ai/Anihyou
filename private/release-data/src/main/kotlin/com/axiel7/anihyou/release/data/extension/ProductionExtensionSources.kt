@@ -10,6 +10,11 @@ import kotlinx.coroutines.runBlocking
 
 /** Source addition stays explicit. Independently provisioned public pins reuse the existing strict verifier. */
 object ProductionExtensionSources {
+    /**
+     * The install check of a new package includes its first compile, which takes several hundred milliseconds on a
+     * desktop and more on a phone. The guest itself needs well under a millisecond, so this only bounds a stuck call.
+     */
+    const val SMOKE_DEADLINE_MILLIS = 10_000L
     /** The directory of the user-added sources; the explicit first-trust store lives next to their journals. */
     fun sourcesDirectory(context: Context): java.io.File = context.filesDir.resolve("user-extension-sources")
 
@@ -33,11 +38,16 @@ object ProductionExtensionSources {
                             "source smoke requires a cancellable operation"
                         }) {
                             runtime.execute(extension.moduleDigest, extension.moduleBytes, "plan_requests", input,
-                                ExtensionExecutionLimits(256 * 1024, 64 * 1024, 32 * 1024 * 1024, 10_000_000, 2_000))
+                                ExtensionExecutionLimits(256 * 1024, 64 * 1024, 32 * 1024 * 1024, 10_000_000, SMOKE_DEADLINE_MILLIS))
                         }
                         val success = result as? ExtensionRuntimeResult.Success ?: run {
                             runtime.lastStartFailure?.let { throw ExtensionRuntimeUnavailableException(it) }
-                            error("isolated extension smoke failed")
+                            val code = (result as? ExtensionRuntimeResult.Failure)?.code
+                            // Running out of time or being cancelled depends on the device and the moment, not on the
+                            // package, so it never quarantines it.
+                            if (code == ExtensionRuntimeErrorCode.DEADLINE || code == ExtensionRuntimeErrorCode.CANCELLED)
+                                throw ExtensionRuntimeUnavailableException("smoke $code", "SMOKE_$code")
+                            throw ExtensionSmokeRuntimeFailure(code)
                         }
                         ExtensionWireCodec.decodePlanOutput(success.outputUtf8, extensionContext)
                     })

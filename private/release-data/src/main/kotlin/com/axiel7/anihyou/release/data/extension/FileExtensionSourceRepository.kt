@@ -321,8 +321,13 @@ internal class FileExtensionSourceRepository(
         return registry.all().any { it.enabled && !it.removed && it.failure == ExtensionSourceFailure.NETWORK }
     }
 
-    override suspend fun activate(sourceId: String, extensionId: String) {
-        AppLog.i("source") { "activate requested source=$sourceId extension=$extensionId" }
+    override suspend fun activate(sourceId: String, extensionId: String) = activate(sourceId, extensionId, retryQuarantined = false)
+
+    /** A retry the user asked for starts over: a package that failed its install check earlier is checked again. */
+    override suspend fun retry(sourceId: String, extensionId: String) = activate(sourceId, extensionId, retryQuarantined = true)
+
+    private suspend fun activate(sourceId: String, extensionId: String, retryQuarantined: Boolean) {
+        AppLog.i("source") { "activate requested source=$sourceId extension=$extensionId retry=$retryQuarantined" }
         try { operate(sourceId, deduplicate = true, phase = ExtensionUpdateState.CHECKING,
             failureClassification = ExtensionSourceFailure.INVALID_PACKAGE, detached = true) { source ->
             val existing = synchronized(monitor) { stores[source.id] }
@@ -333,10 +338,14 @@ internal class FileExtensionSourceRepository(
                     IllegalStateException("independent trust unavailable"))
                 if (!runtimeSupported) throw SourceOperationFailure(ExtensionSourceFailure.UNSUPPORTED_RUNTIME,
                     IllegalStateException("unsupported runtime"))
-                val snapshot = store.snapshot()
+                var snapshot = store.snapshot()
                 val candidate = snapshot.index?.packages?.filter { it.binding.extensionId == extensionId }
                     ?.maxByOrNull { it.binding.releaseSequence } ?: error("no eligible signed extension")
                 require(!candidate.revoked) { "latest signed extension revoked" }
+                if (retryQuarantined && candidate.binding.archiveSha256 in snapshot.quarantinedDigests &&
+                    store.releaseQuarantine(extensionId, candidate.binding.archiveSha256, clock.instant())) {
+                    snapshot = store.snapshot()
+                }
                 val installed = snapshot.generations[extensionId]?.active
                 AppLog.i("source") {
                     "activate candidate ext=$extensionId version=${candidate.binding.version} seq=${candidate.binding.releaseSequence} " +
@@ -439,8 +448,12 @@ internal class FileExtensionSourceRepository(
     private fun technicalFailureCode(error: Exception): String = when (error) {
         is ExtensionPackageVerificationException -> error.failure.name
         is SourceOperationFailure -> error.classification.name
-        is ExtensionRuntimeUnavailableException -> "RUNTIME_UNAVAILABLE"
-        is ExtensionSmokeException -> "SMOKE_" + (error.cause?.javaClass?.simpleName ?: "FAILED")
+        is ExtensionRuntimeUnavailableException -> error.technicalCode
+        is ExtensionSmokeException -> "SMOKE_" + when (val cause = error.cause) {
+            is ExtensionSmokeRuntimeFailure -> cause.code?.name ?: "NO_RESULT"
+            null -> "FAILED"
+            else -> cause.javaClass.simpleName
+        }
         else -> error.javaClass.simpleName
     }.replace(Regex("[^A-Za-z0-9_]"), "_").take(128).ifEmpty { "OPERATION_FAILED" }
 
@@ -612,8 +625,11 @@ internal class FileExtensionSourceRepository(
                 val candidateQuarantined = candidate?.archiveSha256 in snapshot?.quarantinedDigests.orEmpty()
                 val authorized = candidate != null && scope != null && scope.navigation.containsAll(candidate.navigationCapabilities) &&
                     candidate.providerId == binding.providerId && candidate.publisherId == binding.publisherId
-                val allowed = source.enabled && fresh && source.failure == null && authorized && !candidateRevoked &&
-                    !candidateQuarantined && candidate?.yanked != true && runtimeSupported
+                // A package that failed to install says nothing about the repository: it may be tried again.
+                val sourceUsable = source.failure == null || source.failure == ExtensionSourceFailure.INVALID_PACKAGE
+                val retryable = source.enabled && fresh && sourceUsable && authorized && !candidateRevoked &&
+                    candidate?.yanked != true && runtimeSupported
+                val allowed = retryable && !candidateQuarantined
                 val usable = generation?.knownGood != null && verified != null && source.enabled && runtimeSupported
                 val packageStatus = when {
                     displayed == null -> InstalledPackageStatus.NOT_INSTALLED
@@ -652,7 +668,8 @@ internal class FileExtensionSourceRepository(
                     rollbackTarget = previous?.let { ExtensionRollbackTarget(it.version, it.digest) },
                     lastUpdateAt = operation?.completedAt, lastUpdateResult = operation?.state?.name,
                     lastUpdateFailure = operation?.failure, lastUpdateTechnicalCode = operation?.technicalCode,
-                    installedReleaseSequence = displayed?.sequence)
+                    installedReleaseSequence = displayed?.sequence,
+                    retryAvailable = retryable && candidateQuarantined && candidate.archiveSha256 != active?.digest)
             }.sortedBy { it.extensionId }
             val status = when {
                 !source.enabled -> ExtensionSourceStatus.DISABLED

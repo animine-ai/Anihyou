@@ -26,6 +26,8 @@
     <string name="extension_sources_revoked">Widerrufen</string>
     <string name="extension_sources_not_revoked">Nicht widerrufen</string>
     <string name="extension_sources_activation_unavailable">Aktivierung nicht verfügbar</string>
+    <string name="extension_retry_held_back">Version %1$s wird zurückgehalten.</string>
+    <string name="extension_retry">Erneut versuchen</string>
     <string name="extension_sources_activate">Aktivieren</string>
     <string name="extension_sources_product_policy_title">Quellen- und Anbietereinstellungen</string>
     <string name="extension_sources_single_active_explanation">Nur eine Erweiterung liefert gleichzeitig Veröffentlichungsdaten.</string>

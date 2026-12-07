@@ -1,6 +1,7 @@
 package com.axiel7.anihyou.release.data.extension
 
 import com.axiel7.anihyou.release.core.log.AppLog
+import com.axiel7.anihyou.release.core.extension.ExtensionRuntimeErrorCode
 import com.axiel7.anihyou.release.core.extension.ProviderId
 import com.axiel7.anihyou.release.core.extension.SourceRole
 import com.axiel7.anihyou.release.core.source.*
@@ -30,7 +31,10 @@ internal data class ExtensionInstallOperation(
 )
 internal class ExtensionSmokeException(cause: Exception) : Exception("isolated runtime smoke failed", cause)
 /** The isolated runtime could not be started or reached. That says nothing about the package, so it is never quarantined. */
-internal class ExtensionRuntimeUnavailableException(detail: String) : Exception("isolated runtime unavailable: $detail")
+internal class ExtensionRuntimeUnavailableException(detail: String, val technicalCode: String = "RUNTIME_UNAVAILABLE") :
+    Exception("isolated runtime unavailable: $detail")
+/** The smoke call ran and the package itself failed it; [code] is what the runtime reported. */
+internal class ExtensionSmokeRuntimeFailure(val code: ExtensionRuntimeErrorCode?) : Exception("smoke failed: ${code ?: "NO_RESULT"}")
 
 internal data class ExtensionGenerationSnapshot(
     val active: InstallReceipt?, val knownGood: InstallReceipt?,
@@ -368,6 +372,20 @@ internal class ExtensionInstallStore(
             indexes = retainReferencedIndexes(state.indexes, generations, removed),
             operations = state.operations - extensionId,
             revisions = state.revisions + (extensionId to Math.addExact(state.revisions[extensionId] ?: 0, 1))))
+    }
+
+    /**
+     * The user asked to try a quarantined package again. The next install verifies and smoke-tests it from scratch, so
+     * a package that really fails is quarantined again. Revoked packages and the package that currently runs stay as
+     * they are.
+     */
+    fun releaseQuarantine(extensionId: String, digest: String, now: Instant): Boolean = serialized {
+        if (digest !in state.quarantine || digest in state.revoked) return@serialized false
+        if (roots(state).lastOrNull()?.revokedDigests?.contains(digest) == true) return@serialized false
+        if (state.generations[extensionId]?.active?.digest == digest) return@serialized false
+        commit(state.copy(quarantine = state.quarantine - digest, clock = effectiveTime(now)))
+        AppLog.i("install") { "quarantine released by user ext=$extensionId digest=${AppLog.short(digest)}" }
+        true
     }
 
     /** Explicit user uninstall receipt only, never a rollback or failed activation receipt. */

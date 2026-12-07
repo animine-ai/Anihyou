@@ -64,6 +64,8 @@ interface ExtensionSourcesEvent {
     fun removeSource(sourceId: String)
     fun refreshSource(sourceId: String)
     fun activate(sourceId: String, extensionId: String)
+    /** Try a package again that failed its install check; this really starts a new attempt. */
+    fun retry(sourceId: String, extensionId: String) = activate(sourceId, extensionId)
     fun selectActiveSource(key: ExtensionSelectionKey?)
     fun selectNavigationProvider(key: ExtensionSelectionKey?)
     fun setPreferences(key: ExtensionSelectionKey, preferences: ExtensionPreferences)
@@ -294,6 +296,11 @@ class ExtensionSourcesViewModel(
     override fun activate(sourceId: String, extensionId: String) = performSourceAction(sourceId) {
         AppLog.i("ui") { "user: install/update extension $extensionId from source $sourceId" }
         repository.activate(sourceId, extensionId)
+    }
+
+    override fun retry(sourceId: String, extensionId: String) = performSourceAction(sourceId) {
+        AppLog.i("ui") { "user: retry extension $extensionId from source $sourceId" }
+        repository.retry(sourceId, extensionId)
     }
 
     override fun selectActiveSource(key: ExtensionSelectionKey?) = performPolicyAction {

@@ -37,6 +37,8 @@ data class SourceExtension(
     val lastUpdateFailure: ExtensionUpdateFailure? = null,
     val lastUpdateTechnicalCode: String? = null,
     val installedReleaseSequence: Long? = null,
+    /** The latest package failed its install check and is held back; the user may try it again. */
+    val retryAvailable: Boolean = false,
 )
 
 data class ExtensionSource(
@@ -103,6 +105,8 @@ interface ExtensionSourceRepository {
     /** True requests a bounded retry for transient failures only. */
     suspend fun refreshEnabled(): Boolean
     suspend fun activate(sourceId: String, extensionId: String)
+    /** Like [activate], but a package that failed its install check before is checked again from scratch. */
+    suspend fun retry(sourceId: String, extensionId: String) = activate(sourceId, extensionId)
     suspend fun removeExtension(sourceId: String, extensionId: String) { error("Removal unavailable") }
     suspend fun rollback(sourceId: String, extensionId: String, expectedGeneration: Long, targetDigest: String) { error("Rollback unavailable") }
     /** Reconstruct only independently authenticated local journals, without fetching packages. */

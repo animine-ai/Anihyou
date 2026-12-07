@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -497,7 +498,16 @@ private fun SourceExtensionInfo(
             Icon(painterResource(CoreR.drawable.settings_24), contentDescription = stringResource(R.string.extension_manage_details_title, extension.displayName))
         }
     }
-    if (!extension.activationAllowed && (extension.updateAvailable || extension.installedDigest == null))
+    if (extension.retryAvailable) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.extension_retry_held_back, extension.latestAvailableVersion ?: extension.version),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+            FilledTonalButton(onClick = { event.retry(source.id, extension.extensionId) }, enabled = source.enabled && !actionBusy,
+                modifier = Modifier.testTag("extension-retry-${extension.extensionId}")) {
+                Text(stringResource(R.string.extension_retry))
+            }
+        }
+    } else if (!extension.activationAllowed && (extension.updateAvailable || extension.installedDigest == null))
         Text(stringResource(R.string.extension_sources_activation_unavailable), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error)
     if (dialog == ExtensionManageDialog.CAPABILITIES) {

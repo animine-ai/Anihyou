@@ -193,6 +193,22 @@ class ScreenRenders {
         Scrolling { ExtensionSourcesSettingsSection(extensions.copy(actionFailed = true), noEvents) }
     }
 
+    private val heldBack = extensions.copy(sources = listOf(source.copy(extensions = listOf(
+        SourceExtension("de.aniworld", "AniWorld", "1.0.6", "a".repeat(64), 87, listOf("CALENDAR", "RECENT", "DIRECT",
+            "POSTPONEMENT", "EPISODE_NAVIGATION"), activationAllowed = false, publisherId = "kiyori", providerId = "aniworld",
+            latestAvailableVersion = "1.0.6", retryAvailable = true,
+            lastUpdateFailure = com.axiel7.anihyou.release.core.source.ExtensionUpdateFailure.SMOKE),
+    ))))
+
+    @Test fun manageExtensionsRetry() = render("extensions-manage-retry") {
+        Scrolling { ExtensionSourcesSettingsSection(heldBack, noEvents) }
+    }
+
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    @Test fun manageExtensionsRetryEnglish() = render("extensions-manage-retry-en") {
+        Scrolling { ExtensionSourcesSettingsSection(heldBack, noEvents) }
+    }
+
     @Test fun manageExtensionsEmpty() = render("extensions-manage-empty") {
         Scrolling { ExtensionSourcesSettingsSection(ExtensionSourcesUiState(), noEvents) }
     }
