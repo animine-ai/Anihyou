@@ -16,6 +16,7 @@ import com.axiel7.anihyou.release.core.navigation.ProviderNavigationProductState
 fun MediaDetailsFloatingActions(
     navigationState: ProviderNavigationProductState,
     onWatchNext: () -> Unit,
+    watchNextLoading: Boolean = false,
     editAction: @Composable () -> Unit,
 ) {
     Row(
@@ -23,7 +24,7 @@ fun MediaDetailsFloatingActions(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProviderWatchNextFloatingActionButton(navigationState, onClick = onWatchNext)
+        ProviderWatchNextFloatingActionButton(navigationState, loading = watchNextLoading, onClick = onWatchNext)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { editAction() }
     }
 }

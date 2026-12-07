@@ -114,4 +114,6 @@ interface ExtensionSourceScheduler {
     fun scheduleRefresh()
     /** Checks the sources again every few hours while the app is closed, so a new extension version is installed without opening it. */
     fun schedulePeriodic() {}
+    /** Checks once a night whether a provider's full series list is due (monthly, the next day after a failure). */
+    fun scheduleCatalogRefresh() {}
 }

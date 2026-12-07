@@ -67,6 +67,44 @@ class NavigationWireCodecV1Test {
         }
     }
 
+    private fun plain(kind: NavigationTargetKind, series: String, season: Int?) = NavigationContextV1(
+        1, ExtensionId.parse("de.fixture"), ProviderId.parse("fixture"), "2026-09-28T12:00:00Z",
+        kind, "target-1", series, null, season, null, null)
+
+    @Test fun `catalog output keeps every series and rejects duplicates and unknown fields`() {
+        val catalog = plain(NavigationTargetKind.CATALOG, NavigationWireCodecV1.CATALOG_KEY, null)
+        val good = """{"schemaVersion":1,"entries":[{"providerSeriesKey":"attack-on-titan","title":"Attack on Titan","aliases":["shingeki no kyojin"]},{"providerSeriesKey":"frieren","title":"Frieren","aliases":[]}]}"""
+        val entries = NavigationWireCodecV1.decodeCatalog(good.toByteArray(), catalog)!!
+        assertEquals(listOf("attack-on-titan", "frieren"), entries.map { it.providerSeriesKey })
+        assertEquals(listOf("shingeki no kyojin"), entries.first().aliases)
+        assertEquals(null, NavigationWireCodecV1.decodeCatalog("""{"schemaVersion":1,"entries":[]}""".toByteArray(), catalog))
+        for (bad in listOf(good.replace("\"frieren\",\"title\"", "\"attack-on-titan\",\"title\""),
+            good.replace("\"aliases\":[]", "\"aliases\":[],\"url\":\"x\""),
+            good.replace("attack-on-titan", "https://aniworld.to/anime/x"))) {
+            assertThrows(IllegalArgumentException::class.java) { NavigationWireCodecV1.decodeCatalog(bad.toByteArray(), catalog) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NavigationWireCodecV1.decodeCatalog(good.toByteArray(), plain(NavigationTargetKind.OVERVIEW, "series-1", null))
+        }
+    }
+
+    @Test fun `season output must show the asked season of the asked series`() {
+        val asked = plain(NavigationTargetKind.SEASON, "attack-on-titan", 3)
+        val good = """{"schemaVersion":1,"providerSeriesKey":"attack-on-titan","seasons":[1,2,3,4],"sourceSeason":3,"episodes":["1","2","3"]}"""
+        val season = NavigationWireCodecV1.decodeSeason(good.toByteArray(), asked)!!
+        assertEquals(listOf(1, 2, 3, 4), season.seasons)
+        assertEquals(3, season.sourceSeason)
+        assertEquals(listOf("1", "2", "3"), season.episodes)
+        val first = plain(NavigationTargetKind.SEASON, "attack-on-titan", null)
+        assertEquals(3, NavigationWireCodecV1.decodeSeason(good.toByteArray(), first)!!.sourceSeason)
+        for (bad in listOf(good.replace("\"sourceSeason\":3", "\"sourceSeason\":2"),
+            good.replace("\"sourceSeason\":3", "\"sourceSeason\":5"),
+            good.replace("\"providerSeriesKey\":\"attack-on-titan\"", "\"providerSeriesKey\":\"other\""),
+            good.replace("\"3\"]", "\"3\",\"3\"]"))) {
+            assertThrows(IllegalArgumentException::class.java) { NavigationWireCodecV1.decodeSeason(bad.toByteArray(), asked) }
+        }
+    }
+
     private fun context(kind: NavigationTargetKind, number: String?) = NavigationContextV1(
         1, ExtensionId.parse("de.fixture"), ProviderId.parse("fixture"), "2026-09-28T12:00:00Z",
         kind, "target-1", "series-1", null, 2, number,

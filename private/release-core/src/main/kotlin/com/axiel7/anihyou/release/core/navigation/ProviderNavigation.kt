@@ -50,6 +50,10 @@ enum class NavigationUnavailableReason {
     NO_ACTIVE_SOURCE, RELEASE_SOURCE_UNAVAILABLE, NO_PROVIDERS, PROVIDER_UNAVAILABLE,
     CHOOSE_PROVIDER, NO_RELEASED_UNWATCHED, MISSING_MAPPING, TRACK_UNAVAILABLE, INVALID_TARGET,
     STALE_RESULT, LAUNCH_FAILED, UNKNOWN_PROGRESS,
+    /** The provider's full list does not have this title. */
+    NOT_IN_CATALOG,
+    /** The provider's full list could not be loaded, or the extension cannot provide one. */
+    CATALOG_UNAVAILABLE,
 }
 
 sealed interface WatchNextState {
@@ -119,6 +123,10 @@ private fun ProviderCoordinate.isExactEpisode(): Boolean = canonicalEpisode != n
 interface ProviderNavigationGateway {
     suspend fun providers(): List<NavigationProvider>
     suspend fun dispatch(provider: NavigationProvider, request: NavigationContextV1, generation: String): ProviderNavigationTargetV1?
+    /** The provider's full series list; null when the extension cannot provide one or the page could not be read. */
+    suspend fun catalog(provider: NavigationProvider): List<CatalogEntryV1>? = null
+    /** Seasons of one series and the episodes of [season] (or of the season its page shows first). */
+    suspend fun season(provider: NavigationProvider, seriesKey: String, season: Int?): NavigationSeasonOutputV1? = null
     suspend fun <T> withCurrentProvider(provider: NavigationProvider, block: suspend () -> T): T? =
         if (providers().singleOrNull { it.key == provider.key } == provider) block() else null
 }
@@ -134,6 +142,8 @@ class ValidatedNavigationTarget internal constructor(
 sealed interface ProviderNavigationResult {
     data class Ready(val target: ValidatedNavigationTarget) : ProviderNavigationResult
     data class Unavailable(val reason: NavigationUnavailableReason) : ProviderNavigationResult
+    /** The provider's list has several series that may be this title; the user picks one, which is then kept. */
+    data class ChooseSeries(val provider: NavigationProvider, val candidates: List<SeriesCandidate>) : ProviderNavigationResult
 }
 
 fun interface ExternalNavigationLauncher {

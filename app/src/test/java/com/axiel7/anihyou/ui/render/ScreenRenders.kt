@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.axiel7.anihyou.core.ui.theme.AniHyouTheme
 import com.axiel7.anihyou.feature.calendar.PostponementMediaMetadata
 import com.axiel7.anihyou.feature.calendar.PostponementsUiState
@@ -262,5 +265,84 @@ class ScreenRenders {
 
     @Test fun matchingListDark() = render("matching-list-dark", dark = true) {
         MatchingManagementScreen(matching.copy(selected = mapOf("m2" to matching.page.entries[1])), noMatchingEvents, startOnList = true)
+    }
+
+    // ---- Streaming section
+
+    private val navProvider = com.axiel7.anihyou.release.core.navigation.NavigationProvider(activeKey, "AniWorld", "a".repeat(64),
+        setOf(com.axiel7.anihyou.release.core.extension.NavigationCapability.OVERVIEW_NAVIGATION,
+            com.axiel7.anihyou.release.core.extension.NavigationCapability.EPISODE_NAVIGATION),
+        setOf("aniworld.to"), setOf("DE_SUB"))
+    private val navState = com.axiel7.anihyou.release.core.navigation.ProviderNavigationProductState(
+        providers = listOf(navProvider), activeReleaseSource = activeKey,
+        backlog = com.axiel7.anihyou.release.core.navigation.WatchBacklog(12, 3))
+
+    @Composable private fun StreamingSection(pending: Boolean) {
+        androidx.compose.material3.Text("Streaming-Webseiten", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(16.dp))
+        com.axiel7.anihyou.feature.mediadetails.composables.ProviderOverviewField(
+            navigationState = navState, onOpenProvider = {}, onChooseProvider = {},
+            pendingProvider = if (pending) activeKey else null,
+            streamingLinks = {
+                androidx.compose.material3.AssistChip(onClick = {}, enabled = !pending,
+                    label = { androidx.compose.material3.Text("Crunchyroll") },
+                    modifier = Modifier.padding(horizontal = 4.dp))
+            },
+        )
+        com.axiel7.anihyou.feature.mediadetails.composables.ProviderWatchNextFloatingActionButton(navState,
+            loading = pending) {}
+    }
+
+    @Test fun streamingIdle() = render("streaming-idle") { StreamingSection(pending = false) }
+    @Test fun streamingPending() = render("streaming-pending") { StreamingSection(pending = true) }
+    @Test fun streamingPendingDark() = render("streaming-pending-dark", dark = true) { StreamingSection(pending = true) }
+
+    private fun renderDialog(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        compose.setContent {
+            AniHyouTheme(darkTheme = dark, dynamicColor = false) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    content()
+                }
+            }
+        }
+        compose.waitForIdle()
+        val bitmap = compose.onAllNodes(androidx.compose.ui.test.isDialog()).onFirst().captureToImage().asAndroidBitmap()
+        val directory = File("build/ui-render").apply { mkdirs() }
+        File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun navigationErrorDialog() = renderDialog("navigation-error") {
+        com.axiel7.anihyou.feature.mediadetails.composables.ProviderNavigationDialogs(
+            error = com.axiel7.anihyou.release.core.navigation.NavigationUnavailableReason.NOT_IN_CATALOG,
+            errorProviderName = "AniWorld", seriesChoice = null, onDismissError = {}, onChooseSeries = {}, onDismissSeriesChoice = {})
+    }
+
+    @Test fun navigationSeriesChoiceDialog() = renderDialog("navigation-series-choice") {
+        com.axiel7.anihyou.feature.mediadetails.composables.ProviderNavigationDialogs(
+            error = null, errorProviderName = null,
+            seriesChoice = com.axiel7.anihyou.feature.mediadetails.ProviderSeriesChoice(
+                com.axiel7.anihyou.feature.mediadetails.ProviderNavigationAction.Overview(activeKey), activeKey, "AniWorld",
+                listOf(com.axiel7.anihyou.release.core.navigation.SeriesCandidate("monogatari", "Monogatari"),
+                    com.axiel7.anihyou.release.core.navigation.SeriesCandidate("bakemonogatari", "Bakemonogatari"),
+                    com.axiel7.anihyou.release.core.navigation.SeriesCandidate("nisemonogatari", "Nisemonogatari"))),
+            onDismissError = {}, onChooseSeries = {}, onDismissSeriesChoice = {})
+    }
+
+    @Test fun navigationSeriesChoiceDark() = renderDialog("navigation-series-choice-dark", dark = true) {
+        com.axiel7.anihyou.feature.mediadetails.composables.ProviderNavigationDialogs(
+            error = null, errorProviderName = null,
+            seriesChoice = com.axiel7.anihyou.feature.mediadetails.ProviderSeriesChoice(
+                com.axiel7.anihyou.feature.mediadetails.ProviderNavigationAction.WatchNext, activeKey, "AniWorld",
+                listOf(com.axiel7.anihyou.release.core.navigation.SeriesCandidate("frieren-beyond-journeys-end",
+                    "Frieren: Beyond Journey's End"))),
+            onDismissError = {}, onChooseSeries = {}, onDismissSeriesChoice = {})
+    }
+
+    @Test fun providerCatalogRefresh() = render("provider-catalog-refresh") {
+        Scrolling {
+            com.axiel7.anihyou.feature.settings.source.ProviderDisplayEditor(extensions.copy(canRefreshCatalog = true,
+                catalogRefresh = mapOf(activeKey to com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult.TOO_SOON)),
+                noEvents)
+        }
     }
 }

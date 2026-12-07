@@ -64,7 +64,22 @@ interface ProviderNavigationProductRepository {
     suspend fun preferProvider(key: ExtensionSelectionKey)
     suspend fun launch(target: ValidatedNavigationTarget): ProviderNavigationResult
     suspend fun setEpisodeMapping(segment: ProviderEpisodeSegment)
+
+    /** Like [overview], but finds the series in the provider's full list when no mapping names it. */
+    suspend fun overview(mediaId: Int, key: ExtensionSelectionKey, hint: NavigationMediaHint?): ProviderNavigationResult =
+        overview(mediaId, key)
+    /** Like [watchNext], but finds series, season and episode from the provider's pages when no mapping names them. */
+    suspend fun watchNext(mediaId: Int, watchedProgress: Int, basis: AniListReleaseBasis?,
+        hint: NavigationMediaHint?): ProviderNavigationResult = watchNext(mediaId, watchedProgress, basis)
+    /** Keeps the series the user picked from [ProviderNavigationResult.ChooseSeries] for this title. */
+    suspend fun chooseSeries(mediaId: Int, key: ExtensionSelectionKey, seriesKey: String) = Unit
+    /** Loads the provider's full list again now, if the last attempt is at least four hours old. */
+    suspend fun refreshCatalog(key: ExtensionSelectionKey): CatalogRefreshResult = CatalogRefreshResult.UNSUPPORTED
+    /** Loads every provider's full list that is due under the automatic (monthly, next day after a failure) policy. */
+    suspend fun refreshDueCatalogs() = Unit
 }
+
+enum class CatalogRefreshResult { REFRESHED, TOO_SOON, FAILED, UNSUPPORTED }
 
 object EmptyProviderNavigationProductRepository : ProviderNavigationProductRepository {
     override fun observe(mediaId: Int, watchedProgress: Int) = flowOf(ProviderNavigationProductState())

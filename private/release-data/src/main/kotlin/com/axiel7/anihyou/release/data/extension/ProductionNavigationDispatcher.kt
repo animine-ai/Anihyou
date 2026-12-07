@@ -1,11 +1,13 @@
 package com.axiel7.anihyou.release.data.extension
 
+import com.axiel7.anihyou.release.core.extension.CatalogEntryV1
 import com.axiel7.anihyou.release.core.extension.ExtensionExecutionLimits
 import com.axiel7.anihyou.release.core.extension.ExtensionRuntime
 import com.axiel7.anihyou.release.core.extension.ExtensionRuntimeResult
 import com.axiel7.anihyou.release.core.extension.NavigationCapability
 import com.axiel7.anihyou.release.core.extension.NavigationContextV1
 import com.axiel7.anihyou.release.core.extension.NavigationResponseEnvelopeV1
+import com.axiel7.anihyou.release.core.extension.NavigationSeasonOutputV1
 import com.axiel7.anihyou.release.core.extension.NavigationTargetKind
 import com.axiel7.anihyou.release.core.extension.ProviderNavigationTargetV1
 import java.security.MessageDigest
@@ -30,7 +32,30 @@ class ProductionNavigationDispatcher(
     suspend fun navigate(request: NavigationContextV1, generation: String): ProviderNavigationTargetV1? =
         navigateWithProvenance(request, generation)?.target
 
-    suspend fun navigateWithProvenance(request: NavigationContextV1, generation: String): NavigationDispatchResult? {
+    suspend fun navigateWithProvenance(request: NavigationContextV1, generation: String): NavigationDispatchResult? =
+        run(request, generation) { bytes, context, responses, extension, session ->
+            NavigationWireCodecV1.decodeTargets(bytes, context, responses, extension.grantedHosts).targets
+                .singleOrNull()?.let { NavigationDispatchResult(it, session.provenance.toList()) }
+        }
+
+    /** The provider's full series list, or null when the extension has none or the page was not read. */
+    suspend fun catalog(request: NavigationContextV1, generation: String): List<CatalogEntryV1>? {
+        require(request.targetKind == NavigationTargetKind.CATALOG)
+        return run(request, generation) { bytes, context, _, _, _ -> NavigationWireCodecV1.decodeCatalog(bytes, context) }
+    }
+
+    /** One series' seasons and the episodes of the asked (or first shown) season. */
+    suspend fun season(request: NavigationContextV1, generation: String): NavigationSeasonOutputV1? {
+        require(request.targetKind == NavigationTargetKind.SEASON)
+        return run(request, generation) { bytes, context, _, _, _ -> NavigationWireCodecV1.decodeSeason(bytes, context) }
+    }
+
+    private suspend fun <T> run(
+        request: NavigationContextV1,
+        generation: String,
+        decode: (ByteArray, NavigationContextV1, List<NavigationResponseEnvelopeV1>, VerifiedExtensionPackage,
+            ProductionExtensionHttpTransport.Session) -> T?,
+    ): T? {
         require(generation.isNotBlank() && generation.length <= 128)
         NavigationWireCodecV1.encodeContext(request)
         // A tap must not fail because a background refresh holds the guest slot: wait for it, within reason.
@@ -38,8 +63,10 @@ class ProductionNavigationDispatcher(
         try {
         val extension = repository.loadUsable(request.providerId) ?: return null
         val capability = when (request.targetKind) {
-            NavigationTargetKind.OVERVIEW -> NavigationCapability.OVERVIEW_NAVIGATION
             NavigationTargetKind.EPISODE -> NavigationCapability.EPISODE_NAVIGATION
+            // The full list and season pages are overview reading; they never open anything by themselves.
+            NavigationTargetKind.OVERVIEW, NavigationTargetKind.CATALOG, NavigationTargetKind.SEASON ->
+                NavigationCapability.OVERVIEW_NAVIGATION
         }
         require(capability in extension.navigationCapabilities &&
             extension.extensionId == request.extensionId && extension.providerId == request.providerId &&
@@ -50,7 +77,9 @@ class ProductionNavigationDispatcher(
         val context = request.copy(observedAt = clock.instant().toString())
         val plan = NavigationWireCodecV1.decodePlan(
             invoke(extension.moduleDigest, pinnedModule, "plan_navigation",
-                NavigationWireCodecV1.encodeContext(context)), context, extension.grantedHosts)
+                NavigationWireCodecV1.encodeContext(context), PLAN_LIMITS), context, extension.grantedHosts)
+        // An extension that does not know the kind plans nothing (or fails): nothing to fetch.
+        if (plan.requests.isEmpty()) return null
         val network = transport as? ProductionExtensionHttpTransport
             ?: error("navigation requires the production bound transport")
         val session = network.open(extension, generation)
@@ -63,11 +92,10 @@ class ProductionNavigationDispatcher(
             }
             coroutineContext.ensureActive()
             val input = NavigationWireCodecV1.encodeParseInput(context, responses, extension.grantedHosts)
-            val targets = NavigationWireCodecV1.decodeTargets(
-                invoke(extension.moduleDigest, pinnedModule, "parse_navigation", input),
-                context, responses, extension.grantedHosts).targets
+            val limits = if (request.targetKind == NavigationTargetKind.CATALOG) CATALOG_LIMITS else PARSE_LIMITS
+            val output = invoke(extension.moduleDigest, pinnedModule, "parse_navigation", input, limits)
             coroutineContext.ensureActive()
-            return targets.singleOrNull()?.let { NavigationDispatchResult(it, session.provenance.toList()) }
+            return decode(output, context, responses, extension, session)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } finally {
@@ -87,8 +115,8 @@ class ProductionNavigationDispatcher(
         return true
     }
 
-    private suspend fun invoke(digest: String, module: ByteArray, export: String, input: ByteArray): ByteArray {
-        val limits = if (export == "plan_navigation") PLAN_LIMITS else PARSE_LIMITS
+    private suspend fun invoke(digest: String, module: ByteArray, export: String, input: ByteArray,
+        limits: ExtensionExecutionLimits): ByteArray {
         require(input.size <= limits.maxInputBytes)
         return when (val result = runtime.execute(digest, module, export, input, limits)) {
             is ExtensionRuntimeResult.Success -> result.outputUtf8.also {
@@ -107,6 +135,12 @@ class ProductionNavigationDispatcher(
          */
         val PARSE_LIMITS = ExtensionExecutionLimits(4 * 1024 * 1024, 64 * 1024, 32 * 1024 * 1024,
             ExtensionHostCoordinator.MAX_PARSE_FUEL_GRANT, ExtensionHostCoordinator.DEADLINE_MILLIS)
+        /**
+         * The full list is one 0.9 MB page: reading it, its 2514 series and 10381 other names cost 112 million fuel and
+         * 14 ms of guest time on a desktop (tools/arex-cli, 7 Dec 2026); the answer is about 0.55 MB.
+         */
+        val CATALOG_LIMITS = ExtensionExecutionLimits(4 * 1024 * 1024, NavigationWireCodecV1.MAX_CATALOG_OUTPUT,
+            32 * 1024 * 1024, 400_000_000, ExtensionHostCoordinator.DEADLINE_MILLIS)
         const val SLOT_WAIT_NANOS = 20_000_000_000L
         fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it.toInt() and 255) }

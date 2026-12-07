@@ -35,14 +35,40 @@ class InstalledProviderNavigationGateway(
         }
     }
 
-    override suspend fun dispatch(provider: NavigationProvider, request: NavigationContextV1, generation: String): ProviderNavigationTargetV1? {
+    override suspend fun dispatch(provider: NavigationProvider, request: NavigationContextV1, generation: String): ProviderNavigationTargetV1? =
+        dispatcher(provider).navigate(request, generation)
+
+    override suspend fun catalog(provider: NavigationProvider): List<CatalogEntryV1>? = try {
+        dispatcher(provider).catalog(context(provider, NavigationTargetKind.CATALOG,
+            NavigationWireCodecV1.CATALOG_KEY, null), "catalog-${java.util.UUID.randomUUID()}")
+    } catch (cancelled: CancellationException) { throw cancelled }
+    catch (error: Exception) {
+        AppLog.w("navigation") { "catalog failed for ${provider.key.providerId}: ${error.message ?: error.javaClass.simpleName}" }
+        null
+    }
+
+    override suspend fun season(provider: NavigationProvider, seriesKey: String, season: Int?): NavigationSeasonOutputV1? = try {
+        dispatcher(provider).season(context(provider, NavigationTargetKind.SEASON, seriesKey, season),
+            "season-${java.util.UUID.randomUUID()}")
+    } catch (cancelled: CancellationException) { throw cancelled }
+    catch (error: Exception) {
+        AppLog.w("navigation") { "season failed for ${provider.key.providerId}/$seriesKey: ${error.message ?: error.javaClass.simpleName}" }
+        null
+    }
+
+    private fun context(provider: NavigationProvider, kind: NavigationTargetKind, seriesKey: String, season: Int?) =
+        NavigationContextV1(1, ExtensionId.parse(provider.key.extensionId), ProviderId.parse(provider.key.providerId),
+            java.time.Instant.now().toString(), kind, "navigation-${java.util.UUID.randomUUID().toString().take(8)}",
+            seriesKey, null, season, null, null)
+
+    private fun dispatcher(provider: NavigationProvider): ProductionNavigationDispatcher {
         val repository = object : VerifiedExtensionRepository {
             override suspend fun loadUsable(providerId: ProviderId): VerifiedExtensionPackage? =
                 if (providerId.value != provider.key.providerId) null else installed.loadInstalled(provider.key)
                     ?.takeIf { it.packageDigest == provider.packageDigest && it.packageGeneration == provider.packageGeneration }
         }
         return ProductionExtensionDispatches.create(repository, runtime, networkDirectory,
-            ExtensionObservationPolicy { _, _ -> false }).navigation.navigate(request, generation)
+            ExtensionObservationPolicy { _, _ -> false }).navigation
     }
 
     override suspend fun <T> withCurrentProvider(provider: NavigationProvider, block: suspend () -> T): T? =
@@ -71,6 +97,8 @@ class ExtensionProviderNavigationProductRepository(
     private val database: ReleaseDatabase,
     private val reconciliation: RoomReleaseReconciliationRepository,
     private val launcher: ExternalNavigationLauncher,
+    /** The provider's full series list; null keeps navigation to the series the release data already names. */
+    private val catalog: ProviderSeriesCatalog? = null,
 ) : ProviderNavigationProductRepository {
     private val coordinator = ProviderNavigationCoordinator(gateway, policy)
     private val resolver = WatchNextResolver()
@@ -130,6 +158,8 @@ class ExtensionProviderNavigationProductRepository(
         val explicit = store.state.value.segments.filter { it.key == provider.key && it.mediaId == mediaId }
             .map { ProviderCoordinate(it.key, mediaId, null, it.seriesKey, null, null) }.distinct()
         if (explicit.isNotEmpty()) return explicit.singleOrNull()
+        val kept = catalog?.binding(provider.key, mediaId)
+        if (kept?.byUser == true) return ProviderCoordinate(provider.key, mediaId, null, kept.seriesKey, null, null)
         // Source-bound identities are provider-neutral. An overview never needs episode numbering.
         val dao = database.matchingDao()
         val bindings = dao.observeSourceBoundAniListMappings(provider.key.sourceId, provider.key.extensionId,
@@ -144,13 +174,94 @@ class ExtensionProviderNavigationProductRepository(
             ProviderCoordinate(provider.key, mediaId, null, it, null, null)
         }
         // Compatibility with old AniWorld provider-wide bindings; other providers must use their own source identity.
-        if (provider.key.providerId != "aniworld") return null
-        val legacy = dao.effectiveOverviewMappings(provider.key.sourceId, provider.key.extensionId,
-            provider.key.publisherId, provider.key.providerId,
-            com.axiel7.anihyou.release.data.repository.MappingEntryIds.sourceKey(provider.key), mediaId.toString())
-        return legacy.map { it.siteSlug }.distinct().singleOrNull()?.let {
-            ProviderCoordinate(provider.key, mediaId, null, it, null, null)
+        if (provider.key.providerId == "aniworld") {
+            val legacy = dao.effectiveOverviewMappings(provider.key.sourceId, provider.key.extensionId,
+                provider.key.publisherId, provider.key.providerId,
+                com.axiel7.anihyou.release.data.repository.MappingEntryIds.sourceKey(provider.key), mediaId.toString())
+                .map { it.siteSlug }.distinct()
+            if (legacy.isNotEmpty()) return legacy.singleOrNull()?.let {
+                ProviderCoordinate(provider.key, mediaId, null, it, null, null)
+            }
         }
+        // A series found unambiguously in the provider's full list earlier.
+        return kept?.let { ProviderCoordinate(provider.key, mediaId, null, it.seriesKey, null, null) }
+    }
+
+    private sealed interface SeriesResolution {
+        data class Series(val coordinate: ProviderCoordinate) : SeriesResolution
+        data class Result(val result: ProviderNavigationResult) : SeriesResolution
+    }
+
+    /**
+     * The series for [mediaId]: the mapped one, else the one the provider's full list names unambiguously (kept from then
+     * on). Several possible series ask the user; a title the list does not have, or no list, is a reason.
+     */
+    private suspend fun series(mediaId: Int, provider: NavigationProvider, hint: NavigationMediaHint?): SeriesResolution {
+        overviewCoordinate(mediaId, provider)?.let { return SeriesResolution.Series(it) }
+        val catalog = catalog
+        fun result(reason: NavigationUnavailableReason) =
+            SeriesResolution.Result(ProviderNavigationResult.Unavailable(reason))
+        if (catalog == null || hint == null || NavigationCapability.OVERVIEW_NAVIGATION !in provider.capabilities)
+            return result(NavigationUnavailableReason.MISSING_MAPPING)
+        return when (val lookup = catalog.lookup(provider, hint)) {
+            SeriesLookup.Unavailable -> result(NavigationUnavailableReason.CATALOG_UNAVAILABLE)
+            is SeriesLookup.Match -> when (val match = lookup.match) {
+                SeriesCatalogMatch.NotFound -> result(NavigationUnavailableReason.NOT_IN_CATALOG)
+                is SeriesCatalogMatch.Ambiguous ->
+                    SeriesResolution.Result(ProviderNavigationResult.ChooseSeries(provider, match.candidates))
+                is SeriesCatalogMatch.Found -> {
+                    AppLog.i("navigation") {
+                        "catalog match media=$mediaId series=${match.entry.providerSeriesKey} season=${match.season} " +
+                            "part=${match.part} byTitle=${match.byTitle}"
+                    }
+                    catalog.bind(SeriesBinding(provider.key, mediaId, match.entry.providerSeriesKey, byUser = false))
+                    SeriesResolution.Series(ProviderCoordinate(provider.key, mediaId, null,
+                        match.entry.providerSeriesKey, null, null))
+                }
+            }
+        }
+    }
+
+    /**
+     * Learns provider season and numbering for the next episode from the series page, and keeps them as a mapping when
+     * they are certain: the season is named or the only one that fits, and the provider counts the same episodes as
+     * AniList. Null when that cannot be told without guessing.
+     */
+    private suspend fun learnSegment(mediaId: Int, watched: Int, provider: NavigationProvider, seriesKey: String,
+        hint: NavigationMediaHint): ProviderEpisodeSegment? {
+        val asked = watched + 1
+        val first = gateway.season(provider, seriesKey, null) ?: return null
+        // A mapped series the list does not have still gets the season marks of the AniList titles.
+        val match = catalog?.describe(provider.key, seriesKey, hint)
+            ?: SeriesCatalogMatcher(listOf(CatalogEntryV1(seriesKey, seriesKey.replace('-', ' '), emptyList())))
+                .describe(seriesKey, hint) ?: return null
+        val season = SeriesSeasonChoice.season(first.seasons, match, hint.hasPrequel)
+        val episodes = when (season) {
+            null -> null
+            first.sourceSeason -> first.episodes
+            else -> gateway.season(provider, seriesKey, season)?.takeIf { it.sourceSeason == season }?.episodes
+        }
+        val same = season != null && episodes != null && SeriesSeasonChoice.sameNumbering(episodes, hint, asked)
+        AppLog.i("navigation") {
+            "season media=$mediaId series=$seriesKey seasons=${first.seasons} chosen=$season " +
+                "episodes=${episodes?.size} total=${hint.totalEpisodes} releasing=${hint.releasing} " +
+                "prequel=${hint.hasPrequel} asked=$asked same=$same"
+        }
+        if (!same) return null
+        val count = hint.totalEpisodes ?: episodes!!.mapNotNull { it.toIntOrNull() }.max()
+        return ProviderEpisodeSegment(provider.key, mediaId, seriesKey, season!!, 1, 1, count)
+    }
+
+    /** The provider that "next episode" uses: the chosen one, else the first visible one that can open episodes. */
+    private suspend fun watchProvider(): NavigationProvider? {
+        val p = policy.policy.value
+        val eligible = gateway.providers().filter {
+            NavigationCapability.EPISODE_NAVIGATION in it.capabilities && p.preferencesFor(it.key).visibleInProviderField
+        }
+        p.preferredNavigationProvider?.let { preferred -> return eligible.singleOrNull { it.key == preferred } }
+        return eligible.sortedWith(compareBy<NavigationProvider> {
+            p.navigationProviderOrder.indexOf(it.key).let { index -> if (index < 0) Int.MAX_VALUE else index }
+        }.thenBy { it.key.sourceId }.thenBy { it.key.extensionId }).firstOrNull()
     }
 
     private suspend fun buildState(mediaId: Int, watched: Int, basis: AniListReleaseBasis?): ProviderNavigationProductState {
@@ -247,6 +358,58 @@ class ExtensionProviderNavigationProductRepository(
             return ProviderNavigationResult.Unavailable(NavigationUnavailableReason.STALE_RESULT)
         return resolved
     }
+    override suspend fun overview(mediaId: Int, key: ExtensionSelectionKey, hint: NavigationMediaHint?): ProviderNavigationResult =
+        withContext(Dispatchers.IO) {
+            val provider = gateway.providers().singleOrNull { it.key == key }
+                ?: return@withContext ProviderNavigationResult.Unavailable(NavigationUnavailableReason.PROVIDER_UNAVAILABLE)
+            when (val series = series(mediaId, provider, hint)) {
+                is SeriesResolution.Result -> series.result
+                is SeriesResolution.Series -> resolveTarget(series.coordinate, NavigationTargetKind.OVERVIEW, provider)
+            }
+        }
+
+    override suspend fun watchNext(mediaId: Int, watchedProgress: Int, basis: AniListReleaseBasis?,
+        hint: NavigationMediaHint?): ProviderNavigationResult = withContext(Dispatchers.IO) {
+        val direct = watchNext(mediaId, watchedProgress, basis)
+        if (hint == null || (direct as? ProviderNavigationResult.Unavailable)?.reason !=
+                NavigationUnavailableReason.MISSING_MAPPING) return@withContext direct
+        val provider = watchProvider() ?: return@withContext direct
+        val series = when (val resolved = series(mediaId, provider, hint)) {
+            is SeriesResolution.Result -> return@withContext resolved.result
+            is SeriesResolution.Series -> resolved.coordinate
+        }
+        // A season and numbering that are certain become a mapping and open the episode; anything else opens the series.
+        val segment = learnSegment(mediaId, watchedProgress, provider, series.seriesKey, hint)
+        if (segment != null) {
+            store.upsertSegment(segment)
+            val learned = watchNext(mediaId, watchedProgress, basis)
+            if (learned is ProviderNavigationResult.Ready) return@withContext learned
+            AppLog.w("navigation") { "learned segment did not resolve: ${(learned as? ProviderNavigationResult.Unavailable)?.reason}" }
+        }
+        resolveTarget(series, NavigationTargetKind.OVERVIEW, provider)
+    }
+
+    override suspend fun chooseSeries(mediaId: Int, key: ExtensionSelectionKey, seriesKey: String) {
+        withContext(Dispatchers.IO) { catalog?.bind(SeriesBinding(key, mediaId, seriesKey, byUser = true)) }
+    }
+
+    override suspend fun refreshCatalog(key: ExtensionSelectionKey): CatalogRefreshResult = withContext(Dispatchers.IO) {
+        val catalog = catalog ?: return@withContext CatalogRefreshResult.UNSUPPORTED
+        val provider = gateway.providers().singleOrNull { it.key == key && NavigationCapability.OVERVIEW_NAVIGATION in it.capabilities }
+            ?: return@withContext CatalogRefreshResult.UNSUPPORTED
+        catalog.refresh(provider, onDemand = true)
+    }
+
+    override suspend fun refreshDueCatalogs() {
+        val catalog = catalog ?: return
+        withContext(Dispatchers.IO) {
+            val p = policy.policy.value
+            gateway.providers().filter {
+                NavigationCapability.OVERVIEW_NAVIGATION in it.capabilities && p.preferencesFor(it.key).visibleInProviderField
+            }.forEach { catalog.refresh(it, onDemand = false) }
+        }
+    }
+
     override suspend fun watchNext(mediaId: Int, watchedProgress: Int): ProviderNavigationResult =
         watchNext(mediaId, watchedProgress, null)
 

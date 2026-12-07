@@ -1,11 +1,19 @@
 package com.axiel7.anihyou.feature.mediadetails.composables
 
 import androidx.annotation.VisibleForTesting
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.axiel7.anihyou.feature.mediadetails.ProviderSeriesChoice
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -32,7 +39,10 @@ import com.axiel7.anihyou.release.core.navigation.ProviderNavigationProductState
 import com.axiel7.anihyou.release.core.navigation.WatchNextState
 import com.axiel7.anihyou.release.core.source.ExtensionSelectionKey
 
-/** Overview navigation controls backed only by signed providers from the product repository. */
+/**
+ * The installed providers' chips. A chip opens the provider's series page; while it resolves, the chip itself shows the
+ * progress and the other chips wait. Failures appear as a dialog ([ProviderNavigationDialogs]), never as text below.
+ */
 @VisibleForTesting
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -41,6 +51,8 @@ fun ProviderOverviewField(
     onOpenProvider: (ExtensionSelectionKey) -> Unit,
     onChooseProvider: (ExtensionSelectionKey) -> Unit,
     modifier: Modifier = Modifier,
+    pendingProvider: ExtensionSelectionKey? = null,
+    busy: Boolean = pendingProvider != null,
     streamingLinks: @Composable () -> Unit = {},
 ) {
     var showProviderChooser by remember { mutableStateOf(false) }
@@ -64,7 +76,7 @@ fun ProviderOverviewField(
                                 onChooseProvider(provider.key)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = !navigationState.loading,
+                            enabled = !busy,
                         ) {
                             Text(provider.displayName, modifier = Modifier.fillMaxWidth())
                         }
@@ -84,12 +96,24 @@ fun ProviderOverviewField(
             modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
         ) {
             overviewProviders.forEachIndexed { index, provider ->
+                val pending = provider.key == pendingProvider
                 AssistChip(
-                    onClick = { onOpenProvider(provider.key) },
-                    enabled = !navigationState.loading,
+                    onClick = { if (!busy) onOpenProvider(provider.key) },
+                    enabled = pending || !busy,
                     label = { Text(provider.displayName) },
+                    leadingIcon = if (pending) {
+                        {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(AssistChipDefaults.IconSize)
+                                    .testTag("provider-overview-loading-$index"),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                    } else null,
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
+                        .semantics { if (pending) stateDescription = "loading" }
                         .testTag("provider-overview-$index"),
                 )
             }
@@ -99,7 +123,7 @@ fun ProviderOverviewField(
         if (chooserProviders.size > 1) {
             TextButton(
                 onClick = { showProviderChooser = true },
-                enabled = !navigationState.loading,
+                enabled = !busy,
                 modifier = Modifier
                     .padding(horizontal = 8.dp)
                     .testTag("provider-watch-next-chooser"),
@@ -107,33 +131,67 @@ fun ProviderOverviewField(
                 Text(stringResource(R.string.choose_watch_next_provider))
             }
         }
+    }
+}
 
-        if (navigationState.loading) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .size(18.dp),
-                    strokeWidth = 2.dp,
-                )
-                Text(stringResource(R.string.provider_navigation_loading))
-            }
-        } else {
-            // Passive watch-next availability is represented by the floating action's visibility.
-            // Streaming chips only show an issue caused by an explicit navigation action.
-            val unavailableReason = navigationState.failure
-            if (unavailableReason != null && (overviewProviders.isNotEmpty() || navigationState.failure != null)) {
+/** Why a navigation the user started failed, and the series choice when the provider's list names several. */
+@VisibleForTesting
+@Composable
+fun ProviderNavigationDialogs(
+    error: NavigationUnavailableReason?,
+    errorProviderName: String?,
+    seriesChoice: ProviderSeriesChoice?,
+    onDismissError: () -> Unit,
+    onChooseSeries: (String) -> Unit,
+    onDismissSeriesChoice: () -> Unit,
+) {
+    if (error != null) {
+        AlertDialog(
+            modifier = Modifier.testTag("provider-navigation-error-dialog"),
+            onDismissRequest = onDismissError,
+            title = {
                 Text(
-                    text = unavailableReason.localizedNavigationMessage(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    if (errorProviderName != null) stringResource(R.string.navigation_error_title, errorProviderName)
+                    else stringResource(R.string.navigation_error_title_generic)
                 )
-            }
-        }
+            },
+            text = { Text(error.localizedNavigationMessage()) },
+            confirmButton = {
+                TextButton(onClick = onDismissError) { Text(stringResource(R.string.ok)) }
+            },
+        )
+    }
+    if (seriesChoice != null) {
+        AlertDialog(
+            modifier = Modifier.testTag("provider-series-choice-dialog"),
+            onDismissRequest = onDismissSeriesChoice,
+            title = { Text(stringResource(R.string.choose_series_title, seriesChoice.providerName)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        stringResource(R.string.choose_series_text),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    seriesChoice.candidates.forEachIndexed { index, candidate ->
+                        ListItem(
+                            headlineContent = { Text(candidate.title) },
+                            supportingContent = { Text(candidate.seriesKey, style = MaterialTheme.typography.bodySmall) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onChooseSeries(candidate.seriesKey) }
+                                .testTag("provider-series-choice-$index"),
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = onDismissSeriesChoice) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 
@@ -152,5 +210,7 @@ private fun NavigationUnavailableReason.localizedNavigationMessage(): String = s
         NavigationUnavailableReason.INVALID_TARGET -> R.string.navigation_invalid_target
         NavigationUnavailableReason.STALE_RESULT -> R.string.navigation_stale_result
         NavigationUnavailableReason.LAUNCH_FAILED -> R.string.navigation_launch_failed
+        NavigationUnavailableReason.NOT_IN_CATALOG -> R.string.navigation_not_in_catalog
+        NavigationUnavailableReason.CATALOG_UNAVAILABLE -> R.string.navigation_catalog_unavailable
     }
 )

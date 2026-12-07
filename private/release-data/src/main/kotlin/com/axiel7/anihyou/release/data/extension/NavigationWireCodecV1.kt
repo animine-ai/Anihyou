@@ -1,6 +1,8 @@
 package com.axiel7.anihyou.release.data.extension
 
+import com.axiel7.anihyou.release.core.extension.CatalogEntryV1
 import com.axiel7.anihyou.release.core.extension.ExtensionId
+import com.axiel7.anihyou.release.core.extension.NavigationSeasonOutputV1
 import com.axiel7.anihyou.release.core.extension.ExtensionResponseStatus
 import com.axiel7.anihyou.release.core.extension.NavigationContextV1
 import com.axiel7.anihyou.release.core.extension.NavigationPlanOutputV1
@@ -32,6 +34,12 @@ object NavigationWireCodecV1 {
     private val SHA256 = Regex("[0-9a-f]{64}")
     private val HOST = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
     private val DECIMAL = Regex("(?:0|[1-9][0-9]*)(?:\\.[0-9]*[1-9])?")
+    private val SERIES_KEY = Regex("[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?")
+    private val EPISODE = Regex("[1-9][0-9]{0,3}")
+    /** The series key a CATALOG request carries; the extension asks one fixed list page. */
+    const val CATALOG_KEY = "catalog"
+    const val MAX_CATALOG_OUTPUT = 1024 * 1024
+    const val MAX_CATALOG_ENTRIES = 8000
 
     fun encodeContext(context: NavigationContextV1): ByteArray {
         checkContext(context)
@@ -158,6 +166,49 @@ object NavigationWireCodecV1 {
         return NavigationParseOutputV1(1, targets)
     }
 
+    /** The full list: at most [MAX_CATALOG_ENTRIES] series with valid keys. An empty list is a page that was not read. */
+    fun decodeCatalog(bytes: ByteArray, context: NavigationContextV1): List<CatalogEntryV1>? {
+        checkContext(context)
+        require(context.targetKind == NavigationTargetKind.CATALOG)
+        val root = ExtensionWireCodec.parseStrictJson(bytes, MAX_CATALOG_OUTPUT).obj("catalog output")
+        root.exact(setOf("schemaVersion", "entries"), "catalog output")
+        root.version()
+        val entries = root.getValue("entries").array("entries", MAX_CATALOG_ENTRIES).map { item ->
+            val value = item.obj("entry").exact(setOf("providerSeriesKey", "title", "aliases"), "entry")
+            CatalogEntryV1(
+                value.getValue("providerSeriesKey").text("providerSeriesKey", 128).also { require(SERIES_KEY.matches(it)) },
+                value.getValue("title").text("title", 512),
+                value.getValue("aliases").array("aliases", 24).map { it.text("alias", 256) },
+            )
+        }
+        require(entries.map { it.providerSeriesKey }.distinct().size == entries.size) { "duplicate catalog series" }
+        return entries.takeIf { it.isNotEmpty() }
+    }
+
+    /** Seasons and episodes of one series; null when the page was not read. */
+    fun decodeSeason(bytes: ByteArray, context: NavigationContextV1): NavigationSeasonOutputV1? {
+        checkContext(context)
+        require(context.targetKind == NavigationTargetKind.SEASON)
+        val root = ExtensionWireCodec.parseStrictJson(bytes, MAX_OUTPUT).obj("season output")
+        root.exact(setOf("schemaVersion", "providerSeriesKey", "seasons", "sourceSeason", "episodes"), "season output")
+        root.version()
+        require(root.getValue("providerSeriesKey").text("providerSeriesKey", 128) == context.providerSeriesKey)
+        val seasons = root.getValue("seasons").array("seasons", 256).map { element ->
+            ((element as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull())
+                ?.takeIf { it in 1..9999 } ?: throw IllegalArgumentException("season must be 1..9999")
+        }
+        val shown = root.getValue("sourceSeason").season()
+        val episodes = root.getValue("episodes").array("episodes", 4096).map {
+            it.text("episode", 32).also { episode -> require(EPISODE.matches(episode)) }
+        }
+        if (seasons.isEmpty()) return null
+        require(shown != null && shown in seasons && (context.sourceSeason == null || shown == context.sourceSeason)) {
+            "season page does not show the asked season"
+        }
+        require(seasons.distinct() == seasons && episodes.distinct() == episodes)
+        return NavigationSeasonOutputV1(1, context.providerSeriesKey, seasons.sorted(), shown, episodes)
+    }
+
     private fun checkContext(context: NavigationContextV1) {
         require(context.schemaVersion == 1 && context.targetToken.matches(ID) &&
             context.providerSeriesKey.isNotBlank() && context.providerSeriesKey.toByteArray().size <= 512 &&
@@ -170,6 +221,10 @@ object NavigationWireCodecV1 {
                 val episode = context.providerEpisode
                 require(episode != null && episode.matches(DECIMAL) && episode.length <= 32)
             }
+            NavigationTargetKind.CATALOG -> require(context.providerSeriesKey == CATALOG_KEY && context.sourceSeason == null &&
+                context.providerEpisode == null && context.track == null && context.providerRouteHint == null)
+            NavigationTargetKind.SEASON -> require(context.providerEpisode == null && context.track == null &&
+                SERIES_KEY.matches(context.providerSeriesKey))
         }
     }
 

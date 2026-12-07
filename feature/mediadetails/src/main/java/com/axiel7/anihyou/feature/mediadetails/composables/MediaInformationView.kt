@@ -1,5 +1,7 @@
 package com.axiel7.anihyou.feature.mediadetails.composables
 
+import com.axiel7.anihyou.feature.mediadetails.ProviderNavigationAction
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -308,12 +310,14 @@ fun MediaInformationView(
 
         // Installed providers and AniList streaming links share one section and chip layout.
         val streamingLinks = uiState.details?.streamingLinks().orEmpty()
-        if (navigationState.providers.isNotEmpty() || streamingLinks.isNotEmpty() || navigationState.loading) {
+        if (navigationState.providers.isNotEmpty() || streamingLinks.isNotEmpty()) {
             InfoTitle(text = stringResource(R.string.streaming_sites))
             ProviderOverviewField(
                 navigationState = navigationState,
                 onOpenProvider = { event?.openProviderOverview(it) },
                 onChooseProvider = { event?.chooseNavigationProvider(it) },
+                pendingProvider = (uiState.navigationPending as? ProviderNavigationAction.Overview)?.key,
+                busy = uiState.navigationPending != null,
                 streamingLinks = {
                     streamingLinks.forEach { link ->
                         AssistChip(

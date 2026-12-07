@@ -86,6 +86,7 @@ class App : Application(), SingletonImageLoader.Factory {
                 if (koinApplication.koin.get<ExtensionSourceRepository>().sources.value.any { it.enabled }) {
                     koinApplication.koin.get<ExtensionSourceScheduler>().scheduleRefresh()
                     koinApplication.koin.get<ExtensionSourceScheduler>().schedulePeriodic()
+                    koinApplication.koin.get<ExtensionSourceScheduler>().scheduleCatalogRefresh()
                 }
             }
         }

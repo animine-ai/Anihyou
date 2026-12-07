@@ -208,6 +208,14 @@ private fun MediaDetailsContent(
     val errorString = uiState.errorId?.let { stringResource(it) }
 
     ErrorDialogHandler(uiState, onDismiss = { event?.onErrorDisplayed() })
+    com.axiel7.anihyou.feature.mediadetails.composables.ProviderNavigationDialogs(
+        error = uiState.navigationError,
+        errorProviderName = uiState.navigationErrorProviderName(),
+        seriesChoice = uiState.seriesChoice,
+        onDismissError = { event?.dismissNavigationError() },
+        onChooseSeries = { event?.chooseSeries(it) },
+        onDismissSeriesChoice = { event?.dismissSeriesChoice() },
+    )
 
     LaunchedEffect(errorString) {
         errorString?.let { event?.showError(it) }
@@ -351,6 +359,7 @@ private fun MediaDetailsContent(
                 com.axiel7.anihyou.feature.mediadetails.composables.MediaDetailsFloatingActions(
                     navigationState = uiState.extensionNavigation,
                     onWatchNext = { event?.openWatchNext() },
+                    watchNextLoading = uiState.navigationPending == ProviderNavigationAction.WatchNext,
                 ) {
                     if (uiState.isLoggedIn && uiState.details != null) {
                         ExtendedFloatingActionButton(onClick = { showEditSheet = true },

@@ -122,7 +122,9 @@ val animetrackerReleaseModule = module {
     }
     single<com.axiel7.anihyou.release.core.navigation.ProviderNavigationProductRepository> {
         com.axiel7.anihyou.release.data.extension.ExtensionProviderNavigationProductRepository(
-            get(), get(), get(), get(), get(), get(), get())
+            get(), get(), get(), get(), get(), get(), get(),
+            com.axiel7.anihyou.release.data.extension.ProviderSeriesCatalog(
+                androidApplication().filesDir.resolve("extension-product"), get()))
     }
     single<ReleaseDatabase> {
         Room.databaseBuilder(

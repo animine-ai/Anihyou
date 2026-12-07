@@ -40,6 +40,13 @@ data class MediaDetailsUiState(
     val releasePresentations: List<ReleaseUiPresentation> = emptyList(),
     val extensionNavigation: ProviderNavigationProductState = ProviderNavigationProductState(),
     val episodeMappingSaveState: EpisodeMappingSaveState = EpisodeMappingSaveState.IDLE,
+    /** The navigation running now; its chip or the floating button shows the progress. */
+    val navigationPending: ProviderNavigationAction? = null,
+    /** Why the last navigation the user started failed, shown as a dialog until dismissed. */
+    val navigationError: com.axiel7.anihyou.release.core.navigation.NavigationUnavailableReason? = null,
+    val seriesChoice: ProviderSeriesChoice? = null,
+    /** The navigation [navigationError] belongs to. */
+    val lastNavigationAction: ProviderNavigationAction? = null,
     val openings: List<AnimeThemes.Theme>? = null,
     val endings: List<AnimeThemes.Theme>? = null,
     val customLinks: List<CustomLink> = emptyList(),
@@ -111,4 +118,15 @@ data class MediaDetailsUiState(
 
     override fun setError(value: String?) = copy(error = value)
     override fun setLoading(value: Boolean) = copy(isLoading = value)
+}
+
+/** The provider a failed navigation was for: the chip's provider, or the one "watch next" uses. */
+fun MediaDetailsUiState.navigationErrorProviderName(): String? {
+    val providers = extensionNavigation.providers
+    return when (val action = lastNavigationAction) {
+        is ProviderNavigationAction.Overview -> providers.singleOrNull { it.key == action.key }?.displayName
+        ProviderNavigationAction.WatchNext -> (extensionNavigation.watchNext as? com.axiel7.anihyou.release.core.navigation.WatchNextState.Candidate)
+            ?.provider?.displayName ?: providers.singleOrNull()?.displayName
+        null -> null
+    }
 }

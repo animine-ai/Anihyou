@@ -26,6 +26,9 @@ import kotlinx.coroutines.launch
 
 data class ExtensionSourcesUiState(
     val sources: List<ExtensionSource> = emptyList(),
+    /** The last manual series-list reload per provider; a key without a result is still loading. */
+    val catalogRefresh: Map<ExtensionSelectionKey, com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult?> = emptyMap(),
+    val canRefreshCatalog: Boolean = false,
     val productPolicy: ExtensionProductPolicy = ExtensionProductPolicy(),
     val canEditProductPolicy: Boolean = false,
     /** The release notification switch of the extension data path; null when this build has no such setting. */
@@ -81,6 +84,8 @@ interface ExtensionSourcesEvent {
     /** Installs every update that is offered and allowed, one repository after the other. */
     fun updateAll() {}
     fun clearActionFailure()
+    /** Loads the provider's full series list now, at most every four hours. */
+    fun refreshCatalog(key: ExtensionSelectionKey) {}
 }
 
 class ExtensionSourcesViewModel(
@@ -92,11 +97,29 @@ class ExtensionSourcesViewModel(
     private val releaseRefreshScheduler: com.axiel7.anihyou.release.core.api.ExtensionReleaseRefreshScheduler? = null,
     private val statisticsRepository: com.axiel7.anihyou.release.core.source.ExtensionStatisticsRepository? = null,
     private val notificationScopeRepository: com.axiel7.anihyou.release.core.api.ReleaseNotificationScopeRepository? = null,
+    private val navigationRepository: com.axiel7.anihyou.release.core.navigation.ProviderNavigationProductRepository? = null,
 ) : ViewModel(), ExtensionSourcesEvent {
 
     private val _uiState = MutableStateFlow(
-        ExtensionSourcesUiState(canEditProductPolicy = productPolicyRepository != null, trustAvailable = repository.trustAvailable),
+        ExtensionSourcesUiState(canEditProductPolicy = productPolicyRepository != null, trustAvailable = repository.trustAvailable,
+            canRefreshCatalog = navigationRepository != null),
     )
+
+    override fun refreshCatalog(key: ExtensionSelectionKey) {
+        val navigation = navigationRepository ?: return
+        if (key in _uiState.value.catalogRefresh && _uiState.value.catalogRefresh[key] == null) return
+        _uiState.update { it.copy(catalogRefresh = it.catalogRefresh + (key to null)) }
+        viewModelScope.launch {
+            val result = try {
+                navigation.refreshCatalog(key)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult.FAILED
+            }
+            _uiState.update { it.copy(catalogRefresh = it.catalogRefresh + (key to result)) }
+        }
+    }
     val uiState = _uiState.asStateFlow()
     private val sourceActionLock = Any()
 

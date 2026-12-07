@@ -220,6 +220,17 @@
     <string name="navigation_invalid_target">Der Anbieter hat ein ungültiges Ziel zurückgegeben.</string>
     <string name="navigation_stale_result">Die Anbietereinstellungen wurden geändert. Versuche es erneut.</string>
     <string name="navigation_launch_failed">Das Anbieterziel konnte nicht geöffnet werden.</string>
+    <string name="navigation_error_title">%1$s konnte nicht geöffnet werden</string>
+    <string name="navigation_error_title_generic">Anbieter konnte nicht geöffnet werden</string>
+    <string name="navigation_not_in_catalog">Die Serienliste des Anbieters enthält diesen Titel nicht. Eine neue Liste wird höchstens alle vier Stunden geladen.</string>
+    <string name="navigation_catalog_unavailable">Die Serienliste des Anbieters konnte nicht geladen werden. Prüfe die Verbindung und versuche es später erneut.</string>
+    <string name="choose_series_title">Welche Serie bei %1$s?</string>
+    <string name="choose_series_text">Mehrere Serien des Anbieters passen zu diesem Titel. Deine Auswahl wird für diesen Anime gespeichert.</string>
+    <string name="provider_catalog_refresh">Serienliste neu laden</string>
+    <string name="provider_catalog_refreshed">Serienliste neu geladen.</string>
+    <string name="provider_catalog_too_soon">Die Serienliste wurde vor weniger als vier Stunden geladen.</string>
+    <string name="provider_catalog_failed">Die Serienliste konnte nicht geladen werden.</string>
+    <string name="provider_catalog_unsupported">Diese Erweiterung kann keine Serienliste liefern. Aktualisiere sie.</string>
     <string name="episode_mapping_for_provider">%1$s · Episodenzuordnung</string>
     <string name="episode_mapping_dialog_title">Episoden für %1$s zuordnen</string>
     <string name="episode_mapping_help">Ordne eine Anbieter-Staffel und einen Episodenbereich den AniList-Episoden zu. Beispiel: Anbieter S2E3 entspricht AniList E15.</string>

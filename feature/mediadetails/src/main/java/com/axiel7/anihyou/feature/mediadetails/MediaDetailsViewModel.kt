@@ -21,12 +21,15 @@ import com.axiel7.anihyou.core.network.MediaRelationsAndRecommendationsQuery
 import com.axiel7.anihyou.core.network.fragment.BasicMediaListEntry
 import com.axiel7.anihyou.core.network.fragment.MediaCharacter
 import com.axiel7.anihyou.core.network.fragment.MediaRecommended
+import com.axiel7.anihyou.core.network.type.MediaRelation
+import com.axiel7.anihyou.core.network.type.MediaStatus
 import com.axiel7.anihyou.core.network.type.MediaType
 import com.axiel7.anihyou.core.network.type.RecommendationRating
 import com.axiel7.anihyou.core.resources.R
 import com.axiel7.anihyou.core.ui.common.navigation.Route
 import com.axiel7.anihyou.release.core.navigation.AniListReleaseBasis
 import com.axiel7.anihyou.release.core.navigation.EmptyProviderNavigationProductRepository
+import com.axiel7.anihyou.release.core.navigation.NavigationMediaHint
 import com.axiel7.anihyou.release.core.navigation.NavigationUnavailableReason
 import com.axiel7.anihyou.release.core.navigation.ProviderNavigationProductRepository
 import com.axiel7.anihyou.release.core.navigation.ProviderNavigationResult
@@ -47,7 +50,9 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.annotation.InjectedParam
 
 class MediaDetailsViewModel(
@@ -68,8 +73,6 @@ class MediaDetailsViewModel(
     private var notificationAllowanceBaseline: Triple<Boolean, Boolean, Boolean>? = null
     private var navigationActionJob: Job? = null
     private var navigationActionId = 0L
-    private var navigationActionActive = false
-    private var navigationActionFailure: NavigationUnavailableReason? = null
     private var episodeMappingJob: Job? = null
 
     override fun openProviderOverview(key: ExtensionSelectionKey) {
@@ -77,13 +80,11 @@ class MediaDetailsViewModel(
         val mediaId = state.details?.id ?: return
         val provider = state.extensionNavigation.providers.singleOrNull { it.key == key } ?: return
         if (NavigationCapability.OVERVIEW_NAVIGATION !in provider.capabilities) return
+        val action = ProviderNavigationAction.Overview(key)
 
-        runNavigationAction {
-            when (val resolved = providerNavigationProductRepository.overview(mediaId, key)) {
-                is ProviderNavigationResult.Ready -> providerNavigationProductRepository.launch(resolved.target)
-                    .unavailableReasonOrNull()
-                is ProviderNavigationResult.Unavailable -> resolved.reason
-            }
+        runNavigationAction(action) {
+            val hint = navigationHint()
+            launchOrReason(action, providerNavigationProductRepository.overview(mediaId, key, hint))
         }
     }
 
@@ -95,20 +96,88 @@ class MediaDetailsViewModel(
         val basis = details.watchReleaseBasis()
 
         // Resolve from the click-time ID and progress because observe() may still expose an older target.
-        runNavigationAction {
-            val resolved = providerNavigationProductRepository.watchNext(mediaId, watchedProgress, basis)
+        runNavigationAction(ProviderNavigationAction.WatchNext) {
+            val hint = navigationHint()
+            val resolved = providerNavigationProductRepository.watchNext(mediaId, watchedProgress, basis, hint)
             val latestDetails = mutableUiState.value.details
             val latestProgress = latestDetails?.mediaListEntry?.basicMediaListEntry?.progress
             if (latestDetails?.id != mediaId || latestProgress != watchedProgress || latestDetails?.watchReleaseBasis() != basis) {
                 return@runNavigationAction NavigationUnavailableReason.STALE_RESULT
             }
 
-            when (resolved) {
-                is ProviderNavigationResult.Ready ->
-                    providerNavigationProductRepository.launch(resolved.target).unavailableReasonOrNull()
-                is ProviderNavigationResult.Unavailable -> resolved.reason
+            launchOrReason(ProviderNavigationAction.WatchNext, resolved)
+        }
+    }
+
+    override fun dismissNavigationError() {
+        mutableUiState.update { it.copy(navigationError = null) }
+    }
+
+    override fun dismissSeriesChoice() {
+        mutableUiState.update { it.copy(seriesChoice = null) }
+    }
+
+    override fun chooseSeries(seriesKey: String) {
+        val state = mutableUiState.value
+        val choice = state.seriesChoice ?: return
+        val mediaId = state.details?.id ?: return
+        if (choice.candidates.none { it.seriesKey == seriesKey }) return
+        mutableUiState.update { it.copy(seriesChoice = null) }
+        viewModelScope.launch {
+            try {
+                providerNavigationProductRepository.chooseSeries(mediaId, choice.providerKey, seriesKey)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableUiState.update { it.copy(navigationError = NavigationUnavailableReason.LAUNCH_FAILED) }
+                return@launch
+            }
+            when (val action = choice.action) {
+                is ProviderNavigationAction.Overview -> openProviderOverview(action.key)
+                ProviderNavigationAction.WatchNext -> openWatchNext()
             }
         }
+    }
+
+    /** Opens a ready target; a list of possible series becomes the choice dialog. Returns why nothing opened. */
+    private suspend fun launchOrReason(action: ProviderNavigationAction, resolved: ProviderNavigationResult) =
+        when (resolved) {
+            is ProviderNavigationResult.Ready ->
+                providerNavigationProductRepository.launch(resolved.target).unavailableReasonOrNull()
+            is ProviderNavigationResult.Unavailable -> resolved.reason
+            is ProviderNavigationResult.ChooseSeries -> {
+                mutableUiState.update {
+                    it.copy(seriesChoice = ProviderSeriesChoice(action, resolved.provider.key,
+                        resolved.provider.displayName, resolved.candidates))
+                }
+                null
+            }
+        }
+
+    /**
+     * Every AniList name, the episode total and whether a prequel exists, so a provider's full list can name the series
+     * and season. Relations are loaded on demand when the tab was never opened; without them the season is not guessed.
+     */
+    private suspend fun navigationHint(): NavigationMediaHint? {
+        val details = mutableUiState.value.details ?: return null
+        val titles = listOfNotNull(details.title?.romaji, details.title?.english, details.title?.native,
+            details.title?.userPreferred) + details.synonyms.orEmpty().filterNotNull()
+        val relations = mutableUiState.value.relationsAndRecommendations ?: withTimeoutOrNull(RELATIONS_TIMEOUT_MILLIS) {
+            mediaRepository.getMediaRelationsAndRecommendations(mediaId = details.id)
+                .firstOrNull { it !is DataResult.Loading }
+                ?.let { (it as? DataResult.Success)?.data }
+                ?.also { data -> mutableUiState.update { it.copy(relationsAndRecommendations = data) } }
+        }
+        val hasPrequel = relations?.relations?.any {
+            it.mediaRelated.relationType == MediaRelation.PREQUEL &&
+                it.mediaRelated.node?.basicMediaDetails?.type == MediaType.ANIME
+        }
+        return NavigationMediaHint(
+            titles = titles.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(64),
+            totalEpisodes = details.basicMediaDetails.episodes,
+            releasing = details.status == MediaStatus.RELEASING,
+            hasPrequel = hasPrequel,
+        )
     }
 
     override fun chooseNavigationProvider(key: ExtensionSelectionKey) {
@@ -116,7 +185,7 @@ class MediaDetailsViewModel(
             ?.providers ?: return
         if (choices.size <= 1 || choices.none { it.key == key }) return
 
-        runNavigationAction(failureOnException = NavigationUnavailableReason.PROVIDER_UNAVAILABLE) {
+        runNavigationAction(pending = null, failureOnException = NavigationUnavailableReason.PROVIDER_UNAVAILABLE) {
             providerNavigationProductRepository.preferProvider(key)
             null
         }
@@ -181,15 +250,15 @@ class MediaDetailsViewModel(
         (this as? ProviderNavigationResult.Unavailable)?.reason
 
     private fun runNavigationAction(
+        pending: ProviderNavigationAction?,
         failureOnException: NavigationUnavailableReason = NavigationUnavailableReason.LAUNCH_FAILED,
         action: suspend () -> NavigationUnavailableReason?,
     ) {
         navigationActionJob?.cancel()
         val actionId = ++navigationActionId
-        navigationActionActive = true
-        navigationActionFailure = null
         mutableUiState.update { state ->
-            state.copy(extensionNavigation = state.extensionNavigation.copy(loading = true, failure = null))
+            state.copy(navigationPending = pending ?: state.navigationPending, navigationError = null, seriesChoice = null,
+                lastNavigationAction = pending)
         }
         navigationActionJob = viewModelScope.launch {
             var failure: NavigationUnavailableReason? = null
@@ -201,16 +270,7 @@ class MediaDetailsViewModel(
                 failure = failureOnException
             } finally {
                 if (navigationActionId == actionId) {
-                    navigationActionActive = false
-                    navigationActionFailure = failure
-                    mutableUiState.update { state ->
-                        state.copy(
-                            extensionNavigation = state.extensionNavigation.copy(
-                                loading = false,
-                                failure = failure,
-                            )
-                        )
-                    }
+                    mutableUiState.update { state -> state.copy(navigationPending = null, navigationError = failure) }
                 }
             }
         }
@@ -603,17 +663,11 @@ class MediaDetailsViewModel(
             }
             .onEach { productState ->
                 mutableUiState.update { state ->
-                    state.copy(
-                        extensionNavigation = productState.copy(
-                            loading = productState.loading || navigationActionActive,
-                            failure = navigationActionFailure ?: productState.failure,
-                        )
-                    )
+                    state.copy(extensionNavigation = productState)
                 }
             }
             .catch { error ->
                 if (error is CancellationException) throw error
-                navigationActionFailure = NavigationUnavailableReason.RELEASE_SOURCE_UNAVAILABLE
                 mutableUiState.update { state ->
                     state.copy(
                         extensionNavigation = state.extensionNavigation.copy(
@@ -684,3 +738,4 @@ private fun MediaDetailsQuery.Media.watchReleaseBasis(): AniListReleaseBasis? =
         nextEpisode = nextAiringEpisode?.episode,
         nextAiringAt = nextAiringEpisode?.airingAt?.toLong(),
     )
+private const val RELATIONS_TIMEOUT_MILLIS = 5_000L

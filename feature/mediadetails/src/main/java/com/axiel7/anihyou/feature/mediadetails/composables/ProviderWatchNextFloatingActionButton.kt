@@ -20,15 +20,16 @@ import com.axiel7.anihyou.release.core.navigation.ProviderNavigationProductState
 @Composable
 fun ProviderWatchNextFloatingActionButton(
     navigationState: ProviderNavigationProductState,
+    loading: Boolean = false,
     onClick: () -> Unit,
 ) {
     val behindCount = navigationState.watchNextCount
     if (behindCount > 0) {
         ExtendedFloatingActionButton(
-            onClick = { if (!navigationState.loading) onClick() },
+            onClick = { if (!loading) onClick() },
             modifier = Modifier.testTag("provider-watch-next-fab"),
         ) {
-            if (navigationState.loading) CircularProgressIndicator(Modifier.size(24.dp).testTag("provider-watch-next-loading"), strokeWidth = 2.dp)
+            if (loading) CircularProgressIndicator(Modifier.size(24.dp).testTag("provider-watch-next-loading"), strokeWidth = 2.dp)
             else Icon(
                 painter = painterResource(R.drawable.play_arrow_24),
                 contentDescription = stringResource(R.string.watch_next),

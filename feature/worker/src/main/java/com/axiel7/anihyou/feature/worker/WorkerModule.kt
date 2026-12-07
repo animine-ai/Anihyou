@@ -15,6 +15,7 @@ val workerModule = module {
     worker<AniWorldShadowWorker>()
     worker<ExtensionSourceRefreshWorker>()
     worker<ExtensionReleaseRefreshWorker>()
+    worker<ProviderCatalogRefreshWorker>()
     single<com.axiel7.anihyou.release.core.api.ExtensionReleaseRefreshScheduler> {
         WorkManagerExtensionReleaseRefreshScheduler(get(), get(), alarms = AndroidDueCheckAlarms(androidContext()))
     }

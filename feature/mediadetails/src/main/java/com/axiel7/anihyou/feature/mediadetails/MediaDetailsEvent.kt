@@ -36,4 +36,7 @@ interface MediaDetailsEvent : UiEvent {
         episodeCount: Int,
     )
     fun clearEpisodeMappingFeedback()
+    fun dismissNavigationError()
+    fun chooseSeries(seriesKey: String)
+    fun dismissSeriesChoice()
 }

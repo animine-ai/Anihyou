@@ -156,6 +156,7 @@ class MediaDetailsNavigationComposeTest {
         val candidate = WatchNextState.Candidate(2, BigDecimal("15"), fixture.provider,
             fixture.coordinate, listOf("DE_SUB"))
         val state = mutableStateOf(ProviderNavigationProductState(watchNext = candidate))
+        val loading = mutableStateOf(false)
         val clicks = AtomicInteger()
         composeRule.setContent {
             MaterialTheme {
@@ -163,7 +164,7 @@ class MediaDetailsNavigationComposeTest {
                     floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
                     floatingActionButton = {
                         com.axiel7.anihyou.feature.mediadetails.composables.MediaDetailsFloatingActions(
-                            state.value, { clicks.incrementAndGet() },
+                            state.value, { clicks.incrementAndGet() }, watchNextLoading = loading.value,
                         ) {
                             androidx.compose.material3.ExtendedFloatingActionButton(
                                 onClick = {}, modifier = androidx.compose.ui.Modifier.testTag("media-edit-fab"),
@@ -186,11 +187,11 @@ class MediaDetailsNavigationComposeTest {
             composeRule.onNodeWithTag("provider-watch-next-fab").assertIsDisplayed()
             composeRule.onNodeWithTag("media-edit-fab").assertIsDisplayed()
         }
-        composeRule.runOnIdle { state.value = state.value.copy(loading = true) }
+        composeRule.runOnIdle { loading.value = true }
         composeRule.onNodeWithTag("provider-watch-next-loading").assertIsDisplayed()
         composeRule.onNodeWithTag("provider-watch-next-fab").performClick()
         composeRule.runOnIdle { assertEquals(0, clicks.get()) }
-        composeRule.runOnIdle { state.value = state.value.copy(loading = false,
+        composeRule.runOnIdle { loading.value = false; state.value = state.value.copy(
             watchNext = WatchNextState.Unavailable(NavigationUnavailableReason.NO_RELEASED_UNWATCHED)) }
         composeRule.onNodeWithTag("provider-watch-next-fab").assertDoesNotExist()
         composeRule.onNodeWithTag("media-edit-fab").assertIsDisplayed()
@@ -300,24 +301,42 @@ class MediaDetailsNavigationComposeTest {
     }
 
     @Test
-    fun providerOverviewFieldShowsAnExplicitNavigationFailure() {
-        val state = ProviderNavigationProductState(
-            failure = NavigationUnavailableReason.TRACK_UNAVAILABLE,
-            providers = listOf(provider("fixture", "Fixture provider")),
-        )
-
+    fun explicitNavigationFailureIsADialogAndOkDismissesIt() {
+        val error = mutableStateOf<NavigationUnavailableReason?>(NavigationUnavailableReason.TRACK_UNAVAILABLE)
         composeRule.setContent {
             MaterialTheme {
-                ProviderOverviewField(
-                    navigationState = state,
-                    onOpenProvider = {},
-                    onChooseProvider = {},
+                com.axiel7.anihyou.feature.mediadetails.composables.ProviderNavigationDialogs(
+                    error = error.value, errorProviderName = "Fixture provider", seriesChoice = null,
+                    onDismissError = { error.value = null }, onChooseSeries = {}, onDismissSeriesChoice = {},
                 )
             }
         }
 
         composeRule.onNodeWithText(appContext().getString(CoreR.string.navigation_track_unavailable))
             .assertIsDisplayed()
+        composeRule.onNodeWithText(appContext().getString(CoreR.string.ok)).performClick()
+        composeRule.onNodeWithTag("provider-navigation-error-dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun pendingChipShowsItsOwnProgressAndBlocksOtherChips() {
+        val first = provider("fixture", "Fixture provider")
+        val second = provider("other", "Other provider")
+        val opened = AtomicInteger()
+        composeRule.setContent {
+            MaterialTheme {
+                ProviderOverviewField(
+                    navigationState = ProviderNavigationProductState(providers = listOf(first, second)),
+                    onOpenProvider = { opened.incrementAndGet() },
+                    onChooseProvider = {},
+                    pendingProvider = first.key,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("provider-overview-loading-0").assertIsDisplayed()
+        composeRule.onNodeWithTag("provider-overview-1").assertIsNotEnabled()
+        composeRule.onNodeWithText(appContext().getString(CoreR.string.provider_navigation_loading)).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(0, opened.get()) }
     }
 
     @Test

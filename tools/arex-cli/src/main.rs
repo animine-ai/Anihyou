@@ -258,7 +258,11 @@ fn compact(value: &Value) -> String {
 }
 
 fn navigate(args: &Args, package: &runtime::Package, limits: &runtime::Limits) -> Result<()> {
-    let series = args.one("--series").ok_or_else(|| anyhow!("nav needs --series <providerSeriesKey>"))?;
+    // --kind catalog asks the provider's full list, --kind season one series' seasons and episodes.
+    let kind = args.one("--kind").map(str::to_uppercase).unwrap_or_else(|| if args.one("--episode").is_some() { "EPISODE".into() } else { "OVERVIEW".into() });
+    ensure!(matches!(kind.as_str(), "OVERVIEW" | "EPISODE" | "CATALOG" | "SEASON"), "--kind is overview, episode, catalog or season");
+    let series = if kind == "CATALOG" { args.one("--series").unwrap_or("catalog") } else {
+        args.one("--series").ok_or_else(|| anyhow!("nav needs --series <providerSeriesKey>"))? };
     let episode = args.one("--episode");
     let season = args.one("--season").map(str::parse::<i64>).transpose().context("--season")?;
     let track = args.one("--track").map(str::to_uppercase);
@@ -268,7 +272,7 @@ fn navigate(args: &Args, package: &runtime::Package, limits: &runtime::Limits) -
         "extensionId": args.one("--extension-id").unwrap_or(&package.extension_id),
         "providerId": args.one("--provider-id").unwrap_or(&package.provider_id),
         "observedAt": args.one("--observed-at").map(str::to_owned).unwrap_or_else(fetch::now_iso),
-        "targetKind": if episode.is_some() { "EPISODE" } else { "OVERVIEW" },
+        "targetKind": kind,
         "targetToken": "cli-navigation",
         "providerSeriesKey": series,
         "providerRouteHint": args.one("--hint"),
@@ -298,8 +302,20 @@ fn navigate(args: &Args, package: &runtime::Package, limits: &runtime::Limits) -
         responses.push(fetched.envelope(id, None));
     }
     let input = json!({"schemaVersion": 1, "context": context, "responses": responses});
-    let (output, metrics) = package.call_json("parse_navigation", &input, 64 * 1024, limits.parse_fuel, limits)?;
+    let cap = if kind == "CATALOG" { 1024 * 1024 } else { 64 * 1024 };
+    let (output, metrics) = package.call_json("parse_navigation", &input, cap, limits.parse_fuel, limits)?;
     eprintln!("parse  {metrics}");
+    if kind == "CATALOG" || kind == "SEASON" {
+        if args.flag("--json") { println!("{}", serde_json::to_string_pretty(&output)?); }
+        if kind == "CATALOG" {
+            let entries = output["entries"].as_array().cloned().unwrap_or_default();
+            println!("series {}", entries.len());
+            for entry in entries.iter().take(5) { println!("  {}  {}", entry["providerSeriesKey"].as_str().unwrap_or("?"), entry["title"].as_str().unwrap_or("?")); }
+        } else {
+            println!("seasons {}  shown {}  episodes {}", output["seasons"], output["sourceSeason"], output["episodes"].as_array().map_or(0, |e| e.len()));
+        }
+        return Ok(());
+    }
     if args.flag("--json") {
         println!("{}", serde_json::to_string_pretty(&output)?);
     }

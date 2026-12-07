@@ -42,7 +42,8 @@ fun ProviderDisplayEditor(state: ExtensionSourcesUiState, event: ExtensionSource
             val visible = key in shown.map { it.first }
             ProviderRow(key, extension, visible, state.productPolicy.preferredNavigationProvider == key,
                 canEdit, preferenceShape(index, group.size), index > 0, index < group.lastIndex,
-                event, onMove = { delta ->
+                event, catalog = if (state.canRefreshCatalog) CatalogRow(key in state.catalogRefresh,
+                    state.catalogRefresh[key]) else null, onMove = { delta ->
                     val order = shown.map { it.first }.toMutableList()
                     order.removeAt(index); order.add(index + delta, key)
                     event.setProviderOrder(order + hidden.map { it.first })
@@ -59,7 +60,7 @@ fun ProviderDisplayEditor(state: ExtensionSourcesUiState, event: ExtensionSource
 @Composable
 private fun ProviderRow(key: ExtensionSelectionKey, extension: SourceExtension, visible: Boolean, preferred: Boolean,
     canEdit: Boolean, shape: RoundedCornerShape, up: Boolean, down: Boolean, event: ExtensionSourcesEvent,
-    onMove: (Int) -> Unit) {
+    catalog: CatalogRow?, onMove: (Int) -> Unit) {
     val title = extension.displayName
     val preferLabel = stringResource(if (preferred) R.string.extension_provider_unprefer else R.string.extension_provider_prefer, title)
     val visibilityLabel = stringResource(R.string.extension_provider_visibility, title)
@@ -92,6 +93,32 @@ private fun ProviderRow(key: ExtensionSelectionKey, extension: SourceExtension, 
                     Icon(painterResource(CoreR.drawable.arrow_downward_24), contentDescription = stringResource(R.string.extension_provider_move_down, title))
                 }
             }
+            if (visible && catalog != null) CatalogRefreshRow(key, catalog, event)
+        }
+    }
+}
+
+/** Whether a manual series-list reload ran for this provider, and how it ended (null while it runs). */
+private data class CatalogRow(val started: Boolean, val result: com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult?)
+
+@Composable
+private fun CatalogRefreshRow(key: ExtensionSelectionKey, catalog: CatalogRow, event: ExtensionSourcesEvent) {
+    val running = catalog.started && catalog.result == null
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val message = catalog.result?.let {
+            stringResource(when (it) {
+                com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult.REFRESHED -> CoreR.string.provider_catalog_refreshed
+                com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult.TOO_SOON -> CoreR.string.provider_catalog_too_soon
+                com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult.FAILED -> CoreR.string.provider_catalog_failed
+                com.axiel7.anihyou.release.core.navigation.CatalogRefreshResult.UNSUPPORTED -> CoreR.string.provider_catalog_unsupported
+            })
+        }
+        Text(message.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(start = 40.dp, end = 8.dp))
+        TextButton(onClick = { event.refreshCatalog(key) }, enabled = !running,
+            modifier = Modifier.testTag("provider-catalog-refresh-${key.testTagPart()}")) {
+            if (running) CircularProgressIndicator(Modifier.size(16.dp).padding(end = 0.dp), strokeWidth = 2.dp)
+            else Text(stringResource(CoreR.string.provider_catalog_refresh))
         }
     }
 }
