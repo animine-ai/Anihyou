@@ -82,8 +82,11 @@ class ReleaseMatcher(
             )
         }
 
+        // The request is read once per call and every candidate once per matcher, not once per pair: the same pool
+        // is matched against every series of a run. Only the bookkeeping moved; every rule below is unchanged.
+        val view = RequestView(request)
         val compatible = candidates
-            .filter { isCompatible(request, it) }
+            .filter { isCompatible(view, it) }
             .distinctBy { it.mediaId }
         request.historicalMediaId?.let { mediaId ->
             compatible.firstOrNull { it.mediaId == mediaId }?.let { candidate ->
@@ -98,7 +101,7 @@ class ReleaseMatcher(
             }
         }
 
-        val scored = compatible.mapNotNull { score(request, it) }
+        val scored = compatible.mapNotNull { score(view, it) }
             .groupBy { it.candidate.mediaId }
             .values
             .mapNotNull { group ->
@@ -134,15 +137,43 @@ class ReleaseMatcher(
         )
     }
 
+    /** What the rules read from a request, computed once per [match] call. */
+    private class RequestView(val request: ReleaseMatchRequest) {
+        val title = TitleNormalizer.normalize(request.title)
+        val season = request.season ?: title.season
+        val part = request.part ?: title.part
+        val aliases = request.aliases.map(TitleNormalizer::normalize)
+        val tokenSet = title.tokens.toSet()
+        val format = request.format?.let(::formatClass)
+    }
+
+    /** What the rules read from a candidate. It depends only on the candidate, so it is kept per instance. */
+    private class PreparedCandidate(candidate: IdentityCandidate) {
+        val titles = candidate.titles.map(TitleNormalizer::normalize)
+        val tokenSets = titles.map { it.tokens.toSet() }
+        val format = candidate.format?.let(::formatClass)
+    }
+
+    private val prepared = java.util.IdentityHashMap<IdentityCandidate, PreparedCandidate>()
+
+    private fun prepared(candidate: IdentityCandidate): PreparedCandidate =
+        synchronized(prepared) { prepared[candidate] } ?: PreparedCandidate(candidate).also { value ->
+            synchronized(prepared) {
+                if (prepared.size >= PREPARED_LIMIT) prepared.clear()
+                prepared[candidate] = value
+            }
+        }
+
     private fun score(
-        request: ReleaseMatchRequest,
+        view: RequestView,
         candidate: IdentityCandidate,
     ): ScoredIdentityCandidate? {
-        val requestTitle = TitleNormalizer.normalize(request.title)
-        val candidateTitles = candidate.titles.map(TitleNormalizer::normalize)
-        val requestSeason = request.season ?: requestTitle.season
-        val requestPart = request.part ?: requestTitle.part
-        val aliasTitles = request.aliases.map(TitleNormalizer::normalize)
+        val requestTitle = view.title
+        val prepared = prepared(candidate)
+        val candidateTitles = prepared.titles
+        val requestSeason = view.season
+        val requestPart = view.part
+        val aliasTitles = view.aliases
 
         candidateTitles.firstOrNull { title ->
             title.canonical == requestTitle.canonical && qualifiersCompatible(requestSeason, requestPart, title)
@@ -172,9 +203,9 @@ class ReleaseMatcher(
             return ScoredIdentityCandidate(candidate, MatchTier.ALIAS, 0.88, "bounded-title-prefix")
         }
 
-        val bestSimilarity = candidateTitles
-            .filter { qualifiersCompatible(requestSeason, requestPart, it) }
-            .maxOfOrNull { tokenSimilarity(requestTitle.tokens, it.tokens) }
+        val bestSimilarity = candidateTitles.indices
+            .filter { qualifiersCompatible(requestSeason, requestPart, candidateTitles[it]) }
+            .maxOfOrNull { tokenSimilarity(view.tokenSet, prepared.tokenSets[it]) }
             ?: return null
         if (requestTitle.tokens.size < 2 || bestSimilarity < FUZZY_SIMILARITY_FLOOR) return null
         return ScoredIdentityCandidate(
@@ -186,22 +217,19 @@ class ReleaseMatcher(
     }
 
     private fun isCompatible(
-        request: ReleaseMatchRequest,
+        view: RequestView,
         candidate: IdentityCandidate,
     ): Boolean {
-        val requestedFormat = request.format?.let(::formatClass)
-        val candidateFormat = candidate.format?.let(::formatClass)
+        val request = view.request
+        val requestedFormat = view.format
+        val candidateFormat = prepared(candidate).format
         if (request.format != null && (requestedFormat == FormatClass.UNKNOWN || candidateFormat == null)) return false
         if (requestedFormat != null && requestedFormat != FormatClass.UNKNOWN &&
             candidateFormat != requestedFormat
         ) return false
         if (!kindAccepts(request.source.stream.releaseKind, candidateFormat)) return false
 
-        val requestTitle = TitleNormalizer.normalize(request.title)
-        val candidateQualifiers = candidate.titles.map(TitleNormalizer::normalize)
-        val requestSeason = request.season ?: requestTitle.season
-        val requestPart = request.part ?: requestTitle.part
-        return candidateQualifiers.any { qualifiersCompatible(requestSeason, requestPart, it) }
+        return prepared(candidate).titles.any { qualifiersCompatible(view.season, view.part, it) }
     }
 
     private fun qualifiersCompatible(
@@ -219,11 +247,12 @@ class ReleaseMatcher(
         return longer.take(shorter.size) == shorter && shorter.joinToString("").length >= 8
     }
 
-    private fun tokenSimilarity(left: List<String>, right: List<String>): Double {
+    private fun tokenSimilarity(left: Set<String>, right: Set<String>): Double {
         if (left.isEmpty() || right.isEmpty()) return 0.0
-        val intersection = left.toSet().intersect(right.toSet()).size.toDouble()
-        val union = left.toSet().union(right.toSet()).size.toDouble()
-        val containment = intersection / minOf(left.toSet().size, right.toSet().size).toDouble()
+        val shared = left.count { it in right }
+        val intersection = shared.toDouble()
+        val union = (left.size + right.size - shared).toDouble()
+        val containment = intersection / minOf(left.size, right.size).toDouble()
         return ((intersection / union) * 0.65 + containment * 0.35)
             .coerceIn(0.0, 1.0)
     }
@@ -236,23 +265,25 @@ class ReleaseMatcher(
         ReleaseKind.EPISODE -> candidateFormat == null || candidateFormat == FormatClass.TV
     }
 
-    private fun formatClass(raw: String): FormatClass = when (
-        raw.trim().uppercase().replace('-', '_').replace(' ', '_')
-    ) {
-        "TV", "TV_SHORT", "SERIES", "ANIME" -> FormatClass.TV
-        "MOVIE", "FILM" -> FormatClass.MOVIE
-        "SPECIAL" -> FormatClass.SPECIAL
-        "OVA" -> FormatClass.OVA
-        "ONA" -> FormatClass.ONA
-        else -> FormatClass.UNKNOWN
-    }
-
-    private enum class FormatClass { TV, MOVIE, SPECIAL, OVA, ONA, UNKNOWN }
 
     private companion object {
         const val FUZZY_SIMILARITY_FLOOR = 0.72
         const val MIN_FUZZY_SCORE = 0.78
         const val MIN_UNIQUE_MARGIN = 0.08
         const val MAX_REPORTED_CANDIDATES = 4
+        const val PREPARED_LIMIT = 50_000
     }
 }
+
+private fun formatClass(raw: String): FormatClass = when (
+    raw.trim().uppercase().replace('-', '_').replace(' ', '_')
+) {
+    "TV", "TV_SHORT", "SERIES", "ANIME" -> FormatClass.TV
+    "MOVIE", "FILM" -> FormatClass.MOVIE
+    "SPECIAL" -> FormatClass.SPECIAL
+    "OVA" -> FormatClass.OVA
+    "ONA" -> FormatClass.ONA
+    else -> FormatClass.UNKNOWN
+}
+
+private enum class FormatClass { TV, MOVIE, SPECIAL, OVA, ONA, UNKNOWN }
